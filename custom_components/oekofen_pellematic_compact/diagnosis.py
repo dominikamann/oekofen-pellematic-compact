@@ -148,6 +148,16 @@ CURVE_DRIFT_TAU_SECONDS = 24 * 3600
 CURVE_DRIFT_K = 1.5
 CURVE_OUTLIER_K = 3.0  # a reading this far from the known curve is not learned from
 CURVE_HISTORY_DAYS = 90
+# The controller never asks for less than its minimum flow temperature. The limit is
+# not in the API: it is the lowest flow set point seen (within the band), once that
+# same value has come with weather this far apart. Such readings are not the curve.
+CURVE_LIMIT_BAND_K = 0.05
+CURVE_LIMIT_MIN_SPAN_K = 0.5
+# Where a room sensor moves the set point, a short range of mild weather reads too
+# steep (one installation: 1.49 from the first day, 1.32 after two weeks, set to 1.2):
+# such a circuit needs more weather and more time in each class before it gets a value.
+CURVE_ROOM_MIN_SPREAD_K = 10
+CURVE_ROOM_MIN_BIN_SECONDS = 3 * 3600
 # Mixed or not: what the flow does while the source is clearly hotter than asked for
 SOURCE_HOT_K = 8
 MIXED_MAX_SURPLUS_K = 2
@@ -927,6 +937,15 @@ class CurveHealth:
         self._drift = 0.0  # recent mean distance of the readings from that reference
         # State of v4.6.0 knows nothing about the room: see update().
         self._legacy = any(len(values) < 11 for values in stored.get("bins", {}).values())
+        # Lowest flow set point seen: value, heating time since a reading touched it,
+        # lowest and highest x it came with, (fading) time spent there as a limit.
+        self._floor: Optional[list[float]] = stored.get("floor")
+        # What was learned at that value while it was not yet known to be a limit.
+        self._tentative: dict[int, list[float]] = {int(k): list(v) for k, v in stored.get("tentative", {}).items()}
+        # A limit that was forgotten: if a higher one shows up, it was raised on the controller.
+        self._limit_before: Optional[float] = stored.get("limit_before")
+        # State from before limits were told apart: see update().
+        self._limits_unknown = bool(self._bins) and "floor" not in stored
 
     @classmethod
     def _with_moments(cls, values: list[float]) -> list[float]:
@@ -946,6 +965,9 @@ class CurveHealth:
             "hot": [round(v, 3) for v in self._hot],
             "room_set": self._room_set,
             "influence": self._influence_known,
+            "tentative": {str(k): [round(v, 3) for v in values] for k, values in self._tentative.items()},
+            "limit_before": self._limit_before,
+            **({} if self._limits_unknown else {"floor": self._floor and [round(v, 3) for v in self._floor]}),
             "mixer_config": self._mixer_config,
             "configured_slope": self.configured_slope,
             "history_checked": self.history_checked,
@@ -959,12 +981,21 @@ class CurveHealth:
         configured = _number(hk.get("L_cfg_room_influence"))
         self._influence_config = configured if configured is not None and configured >= 0 else None  # -1: off
         room = _number(hk.get("L_roomtemp_act")) if _has_metadata(hk.get("L_roomtemp_act")) else None
+        if self._limits_unknown:
+            self._limits_unknown = False
+            if self._fit()[0] != CURVE_DETERMINED:
+                # Learned before limits were told apart: they may be what keeps this curve
+                # from being determined. Start over and read the history again.
+                self._bins.clear()
+                self._fit_cache = None
+                self.history_checked = False
         if self._legacy:
             self._legacy = False
             if room is not None and room >= ROOM_SENSOR_MIN:
                 # Learned without the room term although the room moves the set point here:
                 # start over and let the history be read again, this time with the room.
                 self._bins.clear()
+                self._tentative.clear()
                 self._fit_cache = None
                 self.history_checked = False
         self.add_sample(
@@ -989,10 +1020,13 @@ class CurveHealth:
         pump: Any = None,
         room: Optional[float] = None,
         live: bool = True,
+        flow_set_low: Optional[float] = None,
     ) -> bool:
         """Count `seconds` of operation at these values; False if the circuit is not heating.
 
         `live` readings also watch for a curve that was changed on the controller.
+        `flow_set_low` is the lowest flow set point within the sample when `flow_set`
+        is a mean over it.
         """
         if ambient is None or room_set is None or flow_set is None or flow_act is None:
             return False
@@ -1000,6 +1034,8 @@ class CurveHealth:
             return False
         if flow_set < FLOW_MIN_SET or flow_set <= room_set or room_set < CURVE_MIN_ROOM_SET:
             return False
+        if flow_set_low is not None and (flow_set_low < FLOW_MIN_SET or flow_set_low <= room_set):
+            return False  # the circuit was off for part of the sample
         self._room_set = room_set
         if seconds <= 0:
             return True
@@ -1010,6 +1046,26 @@ class CurveHealth:
             self._hot = [self._hot[0] * fade + seconds, self._hot[1] * fade + seconds * surplus]
 
         x, y = room_set - ambient, flow_set - room_set
+        at_floor = self._at_floor(seconds, flow_set if flow_set_low is None else flow_set_low, x, fade)
+        if at_floor and self._floor[3] - self._floor[2] >= CURVE_LIMIT_MIN_SPAN_K:
+            # The same lowest set point in different weather: the minimum flow temperature,
+            # not the curve. Take back what was learned there before that showed.
+            for key, values in self._tentative.items():
+                entry = self._bins.get(key)
+                if entry is not None:
+                    entry[:] = [a - b for a, b in zip(entry, values)]
+                    if entry[0] < 1.0:
+                        del self._bins[key]
+            self._tentative.clear()
+            if self._limit_before is not None:
+                if self._floor[0] > self._limit_before + CURVE_LIMIT_BAND_K:
+                    # The limit was raised: until the old one was forgotten, readings at
+                    # the new one were learned as curve. They cannot be told apart any more.
+                    self._restart()
+                self._limit_before = None
+            self._floor[4] += seconds
+            self._fit_cache = None
+            return True
         d = room_set - room if room is not None and room >= ROOM_SENSOR_MIN else 0.0
         status, slope, offset, _, influence = self._fit()
         if status == CURVE_DETERMINED:
@@ -1019,22 +1075,58 @@ class CurveHealth:
             distance = abs(y - offset - slope * x - influence * d)
             self._drift += (1 - math.exp(-seconds / CURVE_DRIFT_TAU_SECONDS)) * (distance - self._drift)
             if self._drift > CURVE_DRIFT_K:
-                self._bins.clear()
-                self._fit_cache = None
-                self._reference = self._influence_known = None
-                self._drift = 0.0
+                self._restart()
             elif distance > CURVE_OUTLIER_K:
                 return True  # a stray reading (boost, manual override): heating, but not the curve
         self._fit_cache = None
-        for values in self._bins.values():
+        for values in (*self._bins.values(), *self._tentative.values()):
             for index in range(len(values)):
                 values[index] *= fade
-        entry = self._bins.setdefault(math.floor(x / CURVE_BIN_K), [0.0] * 11)
-        for index, value in enumerate((1.0, x, y, ambient, d, x * x, x * d, d * d, x * y, d * y, y * y)):
-            entry[index] += seconds * value
+        key = math.floor(x / CURVE_BIN_K)
+        for classes in (self._bins, self._tentative) if at_floor else (self._bins,):
+            entry = classes.setdefault(key, [0.0] * 11)
+            for index, value in enumerate((1.0, x, y, ambient, d, x * x, x * d, d * d, x * y, d * y, y * y)):
+                entry[index] += seconds * value
         return True
 
     # --- heating curve
+
+    def _restart(self) -> None:
+        """Forget the curve (not the circuit type): what was learned no longer describes it."""
+        self._bins.clear()
+        self._tentative.clear()
+        self._fit_cache = None
+        self._reference = self._influence_known = None
+        self._drift = 0.0
+        if self._floor is not None:
+            self._floor[4] = 0.0
+
+    def _at_floor(self, seconds: float, flow_set: float, x: float, fade: float) -> bool:
+        """True if the flow set point is the lowest one seen; keeps track of that value.
+
+        In mild weather the set point stays at the controller's minimum flow
+        temperature instead of following the curve. A curve that never reaches
+        a limit takes its lowest value in one kind of weather only. The value is
+        forgotten after 14 days of heating without touching it, so a limit that
+        was raised on the controller is found again.
+        """
+        floor = self._floor
+        if floor is not None:
+            floor[4] *= fade
+        if floor is None or flow_set < floor[0] - CURVE_LIMIT_BAND_K:
+            self._floor = [flow_set, 0.0, x, x, 0.0]
+            self._tentative.clear()
+            return True
+        if flow_set > floor[0] + CURVE_LIMIT_BAND_K:
+            floor[1] += seconds
+            if floor[1] > CURVE_TAU_SECONDS:
+                if floor[3] - floor[2] >= CURVE_LIMIT_MIN_SPAN_K:
+                    self._limit_before = floor[0]
+                self._floor = None
+                self._tentative.clear()
+            return False
+        floor[:4] = [min(floor[0], flow_set), 0.0, min(floor[2], x), max(floor[3], x)]
+        return True
 
     def _moments(self) -> list[float]:
         return [sum(values[i] for values in self._bins.values()) for i in range(11)]
@@ -1087,17 +1179,21 @@ class CurveHealth:
             return self._fit_cache
         influence, blocked = self._room_term()
         k = influence or 0.0
+        min_bin, min_spread = (
+            (CURVE_ROOM_MIN_BIN_SECONDS, CURVE_ROOM_MIN_SPREAD_K) if k else (CURVE_MIN_BIN_SECONDS, CURVE_MIN_SPREAD_K)
+        )
         points = sorted(
             (values[1] / values[0], values[0], (values[2] - k * values[self._D]) / values[0])
             for values in self._bins.values()
-            if values[0] >= CURVE_MIN_BIN_SECONDS
+            if values[0] >= min_bin
         )
         points = [(w, x, y) for x, w, y in points]
         result: tuple = (CURVE_LEARNING, None, None, None, None)
+        learned = sum(values[0] for values in self._bins.values())
         if (
-            sum(values[0] for values in self._bins.values()) >= CURVE_MIN_SECONDS
+            learned >= CURVE_MIN_SECONDS
             and len(points) >= CURVE_MIN_BINS
-            and points[-1][1] - points[0][1] >= CURVE_MIN_SPREAD_K
+            and points[-1][1] - points[0][1] >= min_spread
         ):
             slope, offset = _line(points)
             total = sum(w for w, _, _ in points)
@@ -1114,6 +1210,9 @@ class CurveHealth:
                 result = (CURVE_UNDETERMINABLE, None, None, None, None)
             else:
                 result = (CURVE_DETERMINED, slope, offset, self._sample_scatter(slope, offset, k), influence)
+        elif self._floor is not None and self._floor[4] >= max(CURVE_MIN_SECONDS, learned):
+            # Mostly at the minimum flow temperature, and too little beside it for a curve.
+            result = (CURVE_UNDETERMINABLE, None, None, None, None)
         self._fit_cache = result
         return result
 
@@ -1198,6 +1297,9 @@ class CurveHealth:
 def seed_curve_from_history(curve: CurveHealth, rows: dict[str, list[tuple[float, float]]]) -> int:
     """Feed hourly means (`ambient`, `room_set`, `flow_set`, `flow_act`, optional `source`, `room_act`).
 
+    Optional `flow_set_min` holds the lowest flow set point of each hour: an hour
+    that touched the minimum flow temperature is not a point of the curve.
+
     Each list holds (hour start in seconds, mean). An hour only counts between
     two neighbours with the same room set: the mean over a set-point change is
     not a point of the curve. Returns the hours that counted as heating.
@@ -1222,6 +1324,7 @@ def seed_curve_from_history(curve: CurveHealth, rows: dict[str, list[tuple[float
             None,
             series.get("room_act", {}).get(start),
             live=False,  # history is one piece: no restart half way through
+            flow_set_low=series.get("flow_set_min", {}).get(start),
         )
     return used
 
@@ -1679,17 +1782,18 @@ class DiagnosisMonitor:
             wanted = set(ids.values()) | ({i for i in source_ids} if sources_known else set())
             stats = await recorder.async_add_executor_job(
                 statistics_during_period, self._hass, now - timedelta(days=CURVE_HISTORY_DAYS),
-                now, wanted, "hour", None, {"mean"},
+                now, wanted, "hour", None, {"mean", "min"},
             )
 
-            def rows(statistic_id: str) -> list[tuple[float, float]]:
+            def rows(statistic_id: str, kind: str = "mean") -> list[tuple[float, float]]:
                 return [
-                    (row["start"], row["mean"])
+                    (row["start"], row[kind])
                     for row in stats.get(statistic_id, [])
-                    if row.get("mean") is not None
+                    if row.get(kind) is not None
                 ]
 
             history = {key: rows(statistic_id) for key, statistic_id in ids.items()}
+            history["flow_set_min"] = rows(ids["flow_set"], "min")
             if sources_known and source_ids:
                 # The coolest source of each hour, and only hours every source reported.
                 per_source = [dict(rows(statistic_id)) for statistic_id in source_ids]

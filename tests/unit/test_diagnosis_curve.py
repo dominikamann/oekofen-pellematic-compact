@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from custom_components.oekofen_pellematic_compact import diagnosis
 from custom_components.oekofen_pellematic_compact.diagnosis import (
     CURVE_DETERMINED,
     CURVE_LEARNING,
@@ -84,8 +85,8 @@ def test_curve_keeps_learning_without_enough_data():
 
 @pytest.mark.parametrize(
     "shape",
-    [{"flow_max": 50.0}, {"flow_min": 45.0}, {"flow_max": 45.0, "flow_min": 45.0}],
-    ids=["clipped at max", "clipped at min", "constant"],
+    [{"flow_max": 50.0}, {"flow_max": 45.0, "flow_min": 45.0}],
+    ids=["clipped at max", "constant"],
 )
 def test_clipped_curve_is_not_reported(shape):
     curve = CurveHealth()
@@ -94,12 +95,144 @@ def test_clipped_curve_is_not_reported(shape):
     assert curve.slope is None
 
 
-@pytest.mark.parametrize("shape", [{"flow_max": 58.0}, {"flow_min": 40.0}], ids=["max", "min"])
-def test_a_curve_cut_off_only_at_the_edge_is_not_reported_either(shape):
+def test_a_curve_cut_off_only_at_the_upper_edge_is_not_reported_either():
     """Two of twelve weather classes clipped: the slope would read 4 % low."""
     curve = CurveHealth()
-    _feed(curve, WINTER, **shape)
+    _feed(curve, WINTER, flow_max=58.0)
     assert curve.curve_status == CURVE_UNDETERMINABLE
+
+
+def _learned_share(curve):
+    """Heating time that went into the curve, as a share of all heating time."""
+    return curve.heating_hours * 3600 / curve._surplus[0]
+
+
+@pytest.mark.parametrize("flow_min", [40.0, 45.0, 48.0])
+def test_set_points_at_the_minimum_flow_temperature_are_left_out(flow_min):
+    """In mild weather the set point stays at the limit: the rest still is the curve."""
+    curve = CurveHealth()
+    _feed(curve, WINTER, flow_min=flow_min)
+    assert curve.curve_status == CURVE_DETERMINED
+    assert curve.slope == pytest.approx(1.0, abs=0.01)
+    assert curve.offset == pytest.approx(10.0, abs=0.2)
+
+
+def test_the_limit_is_still_known_after_a_restart():
+    curve = CurveHealth()
+    _feed(curve, WINTER, flow_min=45.0)
+    restored = CurveHealth(curve.as_dict())
+    hours = restored.heating_hours
+    restored.add_sample(HOUR, 13.0, 21.0, 45.0, 45.0, None)
+    assert restored.heating_hours == pytest.approx(hours)  # nothing added
+
+
+def test_what_was_learned_at_the_limit_is_taken_back_once_it_shows():
+    """Hours of still weather at the limit look like the curve at first."""
+    curve = CurveHealth()
+    for ambient in [14.0, 14.2] * 5:
+        curve.add_sample(HOUR, ambient, 21.0, 40.0, 40.0, None)
+    assert curve.heating_hours == pytest.approx(10, abs=0.3)
+    curve = CurveHealth(curve.as_dict())  # a restart in between does not lose track of them
+    curve.add_sample(HOUR, 12.5, 21.0, 40.0, 40.0, None)  # the same set point in other weather
+    assert curve.heating_hours == pytest.approx(0, abs=0.01)
+    curve.add_sample(HOUR, 14.0, 21.0, 40.0, 40.0, None)
+    assert curve.heating_hours == pytest.approx(0, abs=0.01)
+
+
+def test_a_lower_set_point_shows_that_the_lowest_one_was_no_limit():
+    curve = CurveHealth()
+    for ambient in [14.0, 14.2] * 5:
+        curve.add_sample(HOUR, ambient, 21.0, 40.0, 40.0, None)
+    curve.add_sample(HOUR, 16.0, 21.0, 36.0, 36.0, None)
+    curve.add_sample(HOUR, 12.5, 21.0, 40.0, 40.0, None)  # no limit: nothing is taken back
+    assert curve.heating_hours == pytest.approx(12, abs=0.3)
+
+
+def test_an_unlimited_curve_loses_nothing():
+    """Its lowest set point comes with one kind of weather only, also when the weather drifts."""
+    curve = CurveHealth()
+    _feed(curve, WINTER)
+    assert _learned_share(curve) == pytest.approx(1.0)
+    assert curve.outdoor_range[1] == pytest.approx(14.0)
+
+    drifting = CurveHealth()
+    for step in range(600):  # 0.1 K steps up and down between -8 and 14 degrees
+        ambient = -8 + abs(step % 440 - 220) / 10
+        drifting.add_sample(HOUR / 4, ambient, 21.0, round(_flow_set(ambient, 21.0), 1), 50.0, None)
+    assert _learned_share(drifting) == pytest.approx(1.0)
+    assert drifting.slope == pytest.approx(1.0, abs=0.01)
+
+
+def test_a_circuit_mostly_at_its_limit_has_no_curve_to_read():
+    curve = CurveHealth()
+    _feed(curve, [6, 8, 10, 12, 14], flow_min=60.0)
+    assert curve.curve_status == CURVE_UNDETERMINABLE
+
+
+def test_a_limit_raised_on_the_controller_starts_the_curve_over():
+    """Until the old limit is forgotten, readings at the new one pass for the curve."""
+    curve = CurveHealth()
+    _feed(curve, WINTER, flow_min=40.0)
+    assert curve.slope == pytest.approx(1.0, abs=0.01)
+    statuses = set()
+    for _ in range(40):  # the same weather goes on, the limit now is 46
+        _feed(curve, WINTER, hours_each=1, flow_min=46.0)
+        if curve.slope is not None:
+            statuses.add(round(curve.slope, 2))
+    assert curve.curve_status == CURVE_DETERMINED
+    assert curve.slope == pytest.approx(1.0, abs=0.01)
+    assert all(slope == pytest.approx(1.0, abs=0.02) for slope in statuses)
+
+
+def test_the_same_limit_found_again_after_a_cold_spell_keeps_the_curve():
+    curve = CurveHealth()
+    _feed(curve, WINTER, flow_min=40.0)
+    _feed(curve, [-8, -6, -4, -2, 0, 2], hours_each=60)  # 15 days of heating far above it
+    hours = curve.heating_hours
+    _feed(curve, WINTER, hours_each=2, flow_min=40.0)
+    assert curve.heating_hours > hours * 0.9
+    assert curve.slope == pytest.approx(1.0, abs=0.01)
+
+
+def test_state_stored_before_limits_were_known_starts_over_unless_it_was_determined():
+    clipped = CurveHealth()
+    _feed(clipped, WINTER, flow_max=50.0)
+    clipped.history_checked = True
+    stored = clipped.as_dict()
+    del stored["floor"]
+    restored = CurveHealth(stored)
+    assert "floor" not in restored.as_dict()  # a restart before the first reading asks again
+    restored.update(_hk_reading(0), 0.0, 62.0, 0.0)
+    assert restored.history_checked is False
+    assert restored.curve_status == CURVE_LEARNING
+    again = CurveHealth({**restored.as_dict(), "history_checked": True})
+    again.update(_hk_reading(0), 0.0, 62.0, 0.0)
+    assert again.history_checked is True  # only once
+
+    fine = CurveHealth()
+    _feed(fine, WINTER)
+    fine.history_checked = True
+    stored = fine.as_dict()
+    del stored["floor"]
+    restored = CurveHealth(stored)
+    restored.update(_hk_reading(0), 0.0, 62.0, 0.0)
+    assert restored.history_checked is True
+    assert restored.slope == pytest.approx(1.0, abs=0.01)
+
+
+def test_a_curve_that_rests_on_the_configured_room_influence_survives_the_update():
+    """The configured influence only arrives with the first reading."""
+    curve = CurveHealth()
+    hk = {**_hk_reading(205), "L_cfg_room_influence": {"val": 5, "factor": 1}}
+    curve.update(hk, 0.0, 62.0, 0.0)
+    _feed_with_room(curve, deviations=[x / 8 for x in WINTER])  # follows the weather: not separable
+    assert curve.curve_status == CURVE_DETERMINED
+    stored = {**curve.as_dict(), "history_checked": True}
+    del stored["floor"]
+    restored = CurveHealth(stored)
+    restored.update(hk, 0.0, 62.0, 0.0)
+    assert restored.history_checked is True
+    assert restored.curve_status == CURVE_DETERMINED
 
 
 def test_a_limit_outside_the_weather_seen_does_not_disturb():
@@ -139,6 +272,13 @@ def test_a_changed_curve_takes_over():
     _feed(curve, WINTER, hours_each=4, slope=1.4)
     assert curve.curve_status == CURVE_DETERMINED
     assert curve.slope == pytest.approx(1.4, abs=0.02)
+
+
+def test_a_changed_curve_starts_as_learning_also_where_a_limit_is_known():
+    curve = CurveHealth()
+    _feed(curve, WINTER, hours_each=30, flow_min=45.0)  # days at the limit behind it
+    _feed(curve, [0], hours_each=12, slope=1.4)
+    assert curve.curve_status == CURVE_LEARNING
 
 
 @pytest.mark.parametrize(("off", "hours"), [(10, 2), (7, 3), (5, 5)])
@@ -412,6 +552,90 @@ def test_the_same_season_with_a_clipped_set_point_is_not_reported():
     curve = CurveHealth()
     seed_curve_from_history(curve, _history(flow_max=50.0))
     assert curve.curve_status == CURVE_UNDETERMINABLE
+
+
+def test_an_hour_that_touched_the_limit_is_left_out_of_the_seeding():
+    """The hourly mean lies above the limit, the hour's lowest set point on it."""
+    hours = [(i * HOUR, ambient) for i, ambient in enumerate(a for _ in range(6) for a in WINTER)]
+    rows = {key: [] for key in ("ambient", "room_set", "flow_set", "flow_act", "flow_set_min")}
+    for start, ambient in hours:
+        limited = _flow_set(ambient, 21.0, flow_min=42.0)
+        half = _flow_set(ambient + 4, 21.0, flow_min=42.0)  # the hour began warmer
+        rows["ambient"].append((start, ambient + 2))
+        rows["room_set"].append((start, 21.0))
+        rows["flow_set"].append((start, (limited + half) / 2))
+        rows["flow_act"].append((start, limited))
+        rows["flow_set_min"].append((start, min(limited, half)))
+    with_minimum = CurveHealth()
+    seed_curve_from_history(with_minimum, rows)
+    assert with_minimum.curve_status == CURVE_DETERMINED
+    assert with_minimum.slope == pytest.approx(1.0, abs=0.01)
+
+    del rows["flow_set_min"]
+    without = CurveHealth()
+    seed_curve_from_history(without, rows)
+    assert without.slope < 0.97
+
+
+def test_an_hour_in_which_the_circuit_was_partly_off_is_no_limit():
+    hours = [(i * HOUR, ambient) for i, ambient in enumerate(a for _ in range(6) for a in WINTER)]
+    rows = {key: [] for key in ("ambient", "room_set", "flow_set", "flow_act", "flow_set_min")}
+    for index, (start, ambient) in enumerate(hours):
+        flow_set = _flow_set(ambient, 21.0, flow_min=42.0)
+        rows["ambient"].append((start, ambient))
+        rows["room_set"].append((start, 21.0))
+        rows["flow_set"].append((start, flow_set))
+        rows["flow_act"].append((start, flow_set))
+        rows["flow_set_min"].append((start, 8.0 if index % 10 == 3 else flow_set))
+    curve = CurveHealth()
+    used = seed_curve_from_history(curve, rows)
+    assert used < len(hours) - 2 - 6
+    assert curve.curve_status == CURVE_DETERMINED
+    assert curve.slope == pytest.approx(1.0, abs=0.01)
+
+
+def _minutes_of_a_mixed_circuit_with_room_sensor():
+    from datetime import datetime, timezone
+
+    with open(FIXTURES / "history_hk_mixed_room_2026_11.csv", newline="") as handle:
+        for line in csv.DictReader(handle):
+            start = datetime.strptime(line["minute_start_utc"], "%Y-%m-%dT%H:%MZ").replace(tzinfo=timezone.utc)
+            yield start.timestamp(), {key: float(value) for key, value in line.items() if key != "minute_start_utc"}
+
+
+def _replay_the_mixed_circuit():
+    curve, slopes = CurveHealth(), []
+    for _, row in _minutes_of_a_mixed_circuit_with_room_sensor():
+        curve.add_sample(
+            60.0, row["ambient"], row["room_set"], row["flow_set"], row["flow_act"], None, None, row["room_act"]
+        )
+        slopes.append(curve.slope)
+    return curve, slopes
+
+
+def test_two_real_mild_weeks_with_room_sensor_give_no_value_yet():
+    """Mixed circuit, room influence on, minimum flow temperature 20 °C; controller set to curve 1.2.
+
+    The weather only spans 6 to 18 °C. Read from that, the slope starts at 1.49 and
+    is still falling at 1.32 when the two weeks end: no figure to show.
+    """
+    curve, slopes = _replay_the_mixed_circuit()
+    assert set(slopes) == {None}
+    assert curve.curve_status == CURVE_LEARNING
+    assert curve.flow_surplus == pytest.approx(0.0, abs=0.5)  # a mixer holds the flow at its set point
+
+
+def test_the_same_two_weeks_without_the_wider_weather_asked_of_a_room_sensor(monkeypatch):
+    """What the limit and the room term make of them: a fifth of the time sits at the limit."""
+    monkeypatch.setattr(diagnosis, "CURVE_ROOM_MIN_SPREAD_K", 8)
+    at_limit = sum(row["flow_set"] <= 20.0 for _, row in _minutes_of_a_mixed_circuit_with_room_sensor())
+    assert at_limit > 1500
+    curve, slopes = _replay_the_mixed_circuit()
+    assert curve.curve_status == CURVE_DETERMINED
+    assert all(1.25 <= slope <= 1.4 for slope in slopes if slope is not None)
+    assert 5.0 <= curve.room_influence <= 6.5
+    assert curve.scatter < 0.5
+    assert 1 - _learned_share(curve) == pytest.approx(0.17, abs=0.05)
 
 
 def test_hours_next_to_a_gap_or_a_set_point_change_are_skipped():
