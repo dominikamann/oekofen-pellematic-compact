@@ -238,10 +238,22 @@ content: >
     or the room hardly moves, and the slope can then be a few percent off as well. If the room
     only ever follows the weather, the two cannot be told apart and the status is
     `undeterminable`.
+  - **Minimum flow temperature:** in mild weather the flow set point often stays at the
+    controller's minimum flow temperature instead of following the curve. The diagnosis
+    recognises that limit (the same lowest set point in different weather) and leaves those
+    readings out. If you raise the limit on the controller, the curve is learned afresh once the
+    new limit shows; after a small raise the slope can read a few percent too flat for some days
+    before that.
+  - **With a room sensor it takes longer:** where the room moves the set point, a short range of
+    mild weather reads clearly too steep (one installation set to 1.2: 1.49 from the first day,
+    1.32 after two weeks between 6 and 18 °C). Such a circuit therefore only gets a value after
+    heating over at least 10 K of outdoor temperatures, with 3 hours in each 2 K step; until
+    then `status` says `learning`.
   - `status: undeterminable` means the set points do not follow the curve model: the curve is cut
-    off at the minimum or maximum flow temperature, a room influence cannot be separated, or the
-    single readings scatter too much around the curve (attribute `scatter`, in K). A curve that
-    is cut off only in the very coldest hours can still read a few percent too flat.
+    off at the maximum flow temperature, the circuit sits at its minimum flow temperature most
+    of the time, a room influence cannot be separated, or the single readings scatter too much
+    around the curve (attribute `scatter`, in K). A curve that is cut off only in the very
+    coldest hours can still read a few percent too flat.
   - After a clear change of the curve on the controller (set points more than about 1.5 K away
     from the old curve), the diagnosis starts over and shows the new curve once it has a day of
     heating across enough different outdoor temperatures again. Smaller changes blend in over a
