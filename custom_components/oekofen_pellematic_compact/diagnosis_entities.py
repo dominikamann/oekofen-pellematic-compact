@@ -295,6 +295,7 @@ def create_diagnosis_sensors(hub_name, hub, device_info, monitor: DiagnosisMonit
             attributes=lambda d, c=curve: _without_none(("configured_slope", "room_influence"), {
                 "experimental": True,
                 "status": c(d).curve_status,
+                "base_point": _rounded(c(d).base_point, 1),
                 "offset": _rounded(c(d).offset, 1),
                 "flow_at_0": _rounded(c(d).flow_at(0), 1),
                 "flow_at_minus_10": _rounded(c(d).flow_at(-10), 1),
