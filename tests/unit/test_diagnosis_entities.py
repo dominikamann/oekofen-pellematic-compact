@@ -233,6 +233,7 @@ async def test_heating_curve_sensors(hass, enable_custom_integrations):
     assert float(slope.state) == pytest.approx(1.0, abs=0.01)
     assert slope.attributes["status"] == "determined"
     assert slope.attributes["offset"] == pytest.approx(10.0, abs=0.1)
+    assert slope.attributes["base_point"] == pytest.approx(35.0, abs=0.1)
     assert slope.attributes["flow_at_0"] is not None
 
     # A circuit with a room sensor also shows what the room does to the set point.
