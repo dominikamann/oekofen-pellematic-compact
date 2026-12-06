@@ -1,6 +1,6 @@
 {
   "domain": "oekofen_pellematic_compact",
-  "name": "Ökofen Pellematic Compact",
+  "name": "Ökofen Pellematic & GreenFOX",
   "after_dependencies": [
     "recorder"
   ],

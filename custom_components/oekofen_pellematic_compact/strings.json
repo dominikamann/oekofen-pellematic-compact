@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Connect to your \u00d6kofen Pellematic",
+        "title": "Connect to your \u00d6kofen heating",
         "description": "Enter the JSON API URL (e.g., {example_url}). The system will automatically discover your configuration.\n\n{charset_warning}",
         "data": {
           "host": "JSON API URL (including password)",
@@ -12,7 +12,7 @@
         }
       },
       "reconfigure": {
-        "title": "Reconfigure Ökofen Pellematic",
+        "title": "Reconfigure Ökofen heating",
         "description": "Update your integration settings. Component counts are auto-detected, you only need to configure connection settings.\n\nIf you see garbled characters (ü→Ã¼, ö→Ã¶) in entity names, try changing the charset setting.\n\n⚠️ After saving, the integration will reload and all entities will become unavailable for 1-2 minutes while reconnecting to the API.\n\n{charset_warning}",
         "data": {
           "host": "JSON API URL (including password)",

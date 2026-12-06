@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Verbindung zur \u00d6kofen Pellematic herstellen",
+        "title": "Verbindung zur \u00d6kofen-Heizung herstellen",
         "description": "Geben Sie die JSON-API URL ein (z.B. {example_url}). Das System erkennt automatisch Ihre Konfiguration.\n\n{charset_warning}",
         "data": {
           "host": "JSON-API URL (inkl. Passwort)",
@@ -12,7 +12,7 @@
         }
       },
       "reconfigure": {
-        "title": "Ökofen Pellematic neu konfigurieren",
+        "title": "Ökofen-Heizung neu konfigurieren",
         "description": "Passen Sie Ihre Integrationseinstellungen an. Komponentenzählungen werden automatisch erkannt, Sie müssen nur die Verbindungseinstellungen konfigurieren.\n\nFalls Sie verstümmelte Zeichen (ü→Ã¼, ö→Ã¶) in Entitätsnamen sehen, versuchen Sie den Zeichensatz zu ändern.\n\n⚠️ Nach dem Speichern wird die Integration neu geladen und alle Entitäten sind für 1-2 Minuten nicht verfügbar, während die Verbindung zur API wiederhergestellt wird.\n\n{charset_warning}",
         "data": {
           "host": "JSON-API URL (inkl. Passwort)",
