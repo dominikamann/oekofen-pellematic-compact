@@ -175,3 +175,15 @@ def test_flow_cause_texts_exist_in_every_language():
     assert set(FLOW_CAUSE_MESSAGES) == set(SOURCE_NAMES) == set(MESSAGES)
     assert len({frozenset(texts) for texts in FLOW_CAUSE_MESSAGES.values()}) == 1
     assert all(set(names) == {"pe", "pu", "wp"} for names in SOURCE_NAMES.values())
+
+
+def test_message_event_carries_the_advice_and_the_log_stays_as_sent():
+    monitor, hub = _monitor()
+    with patch("homeassistant.components.persistent_notification.async_create") as create:
+        _feed(monitor, hub, {"error": {"error_1": "05-12-2026 18:21:32|PE 1 Pellets Warnung [5054]"}})
+    assert any("Das Pelletlager ist unter" in str(c.args[1]) for c in create.call_args_list)
+
+    (event,) = [c.args[1] for c in monitor._hass.bus.async_fire.call_args_list if c.args[0].endswith("_message")]
+    assert event["code"] == 5054
+    assert event["advice"].startswith("Das Pelletlager ist unter")
+    assert "advice" not in monitor.diagnosis.messages.history[0]

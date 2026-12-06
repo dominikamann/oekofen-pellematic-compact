@@ -345,8 +345,9 @@ class PellematicBinarySensor(BinarySensorEntity):
 # but declares factor 0.1, so the reading showed 1.1 K instead of 11.1 K. In
 # every response seen the value equals suction temperature minus evaporating
 # temperature (L_compressor_in - L_temp_vap), both of which carry factor 1.
-# Raw tenths would arrive as an integer; only a float is taken as it is, so a
-# firmware that one day sends real tenths keeps working.
+# Only a float is taken as it is: an integer keeps its factor, in case a
+# firmware one day sends tenths. (That is no general rule of the API - other
+# keys send tenths as a float - it only keeps this exception narrow.)
 _MISDECLARED_FACTOR_KEYS = frozenset({"l_overheat_is", "l_overheat_set"})
 
 

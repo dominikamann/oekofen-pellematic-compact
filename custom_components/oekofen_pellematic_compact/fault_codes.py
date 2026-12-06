@@ -18,9 +18,13 @@ Number blocks of the list:
   4005-4025  bus and radio
   5000-5073  boiler controller
 The heat pump (GreenFOX) has a list of its own (44, 1000-1097, 1708, 1709)
-whose numbers 1001-1020 collide with the sensor block. The two are told apart
-by the text: a sensor message ends with the abbreviation for an open circuit
-(FB in German, BS in English, OUV in French).
+whose numbers 1001-1020 collide with the sensor block. A sensor message carries
+the abbreviation for an open circuit (FB in German, BS in English, OUV in
+French) and is explained as such. Every other message with a number from
+1001 to 1020 stays unexplained: the text follows the language of the Touch, no
+real message of that block has been seen yet, and a sensor fault explained as a
+heat pump fault would mislead. Heat pump numbers outside that block are only
+used on installations that have a heat pump.
 
 Plain Python, no Home Assistant imports.
 """
@@ -30,7 +34,7 @@ from __future__ import annotations
 import re
 from typing import Optional
 
-# Abbreviation for "open circuit" at the end of a sensor message.
+# Abbreviation for "open circuit" in a sensor message.
 _OPEN_CIRCUIT_RE = re.compile(r"\b(FB|BS|OUV)\b")
 
 SENSOR = "sensor"
@@ -42,6 +46,7 @@ PRESSURE_SENSOR = "pressure_sensor"
 ANALOG_INPUT = "analog_input"
 MOTOR = "motor"
 ROOM_DISCHARGE = "room_discharge"
+BALL_VALVE = "ball_valve"
 NO_PELLETS_AT_BURNER = "no_pellets_at_burner"
 EMERGENCY_STOP = "emergency_stop"
 SAFETY_LIMITER = "safety_limiter"
@@ -60,10 +65,8 @@ WATER_PRESSURE = "water_pressure"
 ASH_CHANNEL_HOT = "ash_channel_hot"
 CLEANING_JAMMED = "cleaning_jammed"
 NO_FLUSHING = "no_flushing"
-HP_FROST = "hp_frost"
 HP_HIGH_PRESSURE = "hp_high_pressure"
 HP_LOW_PRESSURE = "hp_low_pressure"
-HP_FLOW_TOO_HOT = "hp_flow_too_hot"
 HP_WATER_FLOW = "hp_water_flow"
 HP_RETURN_COLD = "hp_return_cold"
 HP_BLOCKED = "hp_blocked"
@@ -83,18 +86,20 @@ def _codes(topic: str, *numbers) -> dict[int, str]:
     return found
 
 
-# Boiler and controller. Motors 5018-5030 leave out 5026 (room discharge).
+# Boiler and controller. The drives 5018-5030 leave out 5026 (room discharge).
+# Left out on purpose, the list gives too little to explain them: 4024, 5048.
 CODE_TOPICS: dict[int, str] = {
-    **_codes(SENSOR, (2001, 2020), (5000, 5011), 5048),
+    **_codes(SENSOR, (2001, 2020), (5000, 5011)),
     **_codes(CONTROLLER_INPUT, (3001, 3020)),
     **_codes(BUS, (4005, 4007), 4015, 4016),
-    **_codes(RADIO, 4021, (4023, 4025)),
+    **_codes(RADIO, 4021, 4023, 4025),
     **_codes(EXTERNAL_FAULT, 4022),
     **_codes(PRESSURE_SENSOR, 5012, 5013),
     **_codes(ANALOG_INPUT, 5014, 5016),
     **_codes(MOTOR, (5018, 5025), (5027, 5030)),
     **_codes(ROOM_DISCHARGE, 5026),
-    **_codes(NO_PELLETS_AT_BURNER, 5031, 5045),
+    **_codes(BALL_VALVE, 5031),
+    **_codes(NO_PELLETS_AT_BURNER, 5045),
     **_codes(EMERGENCY_STOP, 5032),
     **_codes(SAFETY_LIMITER, 5033),
     **_codes(IGNITION, 5034, 5035),
@@ -114,15 +119,12 @@ CODE_TOPICS: dict[int, str] = {
     **_codes(NO_FLUSHING, 5073),
 }
 
-# Heat pump. 1001-1020 are only taken from here when the text is no sensor message.
+# Heat pump, without 1001-1020 (see above).
 HEAT_PUMP_CODE_TOPICS: dict[int, str] = {
-    **_codes(HP_OTHER, 44, 1000, (1003, 1009), 1012, 1014, 1017, 1019, 1025, 1029, 1032,
-             (1048, 1050), 1097, 1708, 1709),
-    **_codes(HP_FROST, 1001, 1002),
-    **_codes(HP_HIGH_PRESSURE, 1010, 1013, 1044),
-    **_codes(HP_LOW_PRESSURE, 1011, 1015, 1043),
-    **_codes(HP_FLOW_TOO_HOT, 1016),
-    **_codes(HP_WATER_FLOW, 1020, 1037),
+    **_codes(HP_OTHER, 44, 1000, 1025, 1029, 1032, (1048, 1050), 1097, 1708, 1709),
+    **_codes(HP_HIGH_PRESSURE, 1044),
+    **_codes(HP_LOW_PRESSURE, 1043),
+    **_codes(HP_WATER_FLOW, 1037),
     **_codes(HP_RETURN_COLD, 1023),
     **_codes(HP_BLOCKED, 1028),
     **_codes(HP_DEFROST, 1030, 1031),
@@ -138,17 +140,20 @@ ADVICE: dict[str, dict[str, str]] = {
         "That is a job for the service technician.",
         BUS: "The devices no longer talk to each other: wiring, power supply or "
         "different software versions. If it stays, call the service technician.",
-        RADIO: "The radio remote control is not heard: battery empty, out of range, "
+        RADIO: "The radio remote control is not received: battery empty, out of range, "
         "or the receiver is not connected.",
         EXTERNAL_FAULT: "An external device connected to the controller reports a fault.",
-        PRESSURE_SENSOR: "The sensor for the negative pressure in the boiler delivers no "
-        "valid signal. That is a job for the service technician.",
-        ANALOG_INPUT: "An analogue input gets a wrong signal, for example a weighing "
+        PRESSURE_SENSOR: "The sensor for the negative pressure in the boiler gives no valid signal. "
+        "That is a job for the service technician.",
+        ANALOG_INPUT: "An analog input gets a wrong signal, for example a weighing "
         "system that is switched on but not connected.",
-        MOTOR: "A motor, pump or fan is defective or draws too much current; the message "
-        "names it. That is a job for the service technician.",
+        MOTOR: "A drive or electrical part of the boiler (motor, pump, fan, igniter, valve) is "
+        "defective or draws too much current; the message names it. That is a job for "
+        "the service technician.",
         ROOM_DISCHARGE: "The motor that takes the pellets out of the store stopped: "
         "overheated (let it cool down), jammed by pellets or dust, or no pellets arrive.",
+        BALL_VALVE: "The ball valve that lets the pellets into the burner did not reach its end "
+        "position. That is a job for the service technician.",
         NO_PELLETS_AT_BURNER: "No pellets arrive at the burner. Check whether there are "
         "pellets in the store; otherwise pellets or dust block the hopper on the boiler.",
         EMERGENCY_STOP: "The emergency stop switch is pressed, usually at the door of "
@@ -183,21 +188,17 @@ ADVICE: dict[str, dict[str, str]] = {
         "the service technician.",
         WATER_PRESSURE: "The water pressure of the heating system fell below 1 bar. "
         "Check the pressure, top up and look for leaks.",
-        ASH_CHANNEL_HOT: "The ash auger repeatedly got hotter than 80 °C; after the "
-        "third time the boiler switches off. The combustion is not right: clean the "
-        "burner plate.",
+        ASH_CHANNEL_HOT: "The ash auger repeatedly got hotter than 80 °C; after the third time the "
+        "boiler switches off. Ökofen names a combustion that is not right as the cause; "
+        "the burner plate has to be cleaned.",
         CLEANING_JAMMED: "The cleaning of the heat exchanger is jammed. The boiler keeps running. "
         "Have it checked.",
         NO_FLUSHING: "The flushing of the condensing heat exchanger gets no water. The "
         "boiler keeps running. Check the water supply and the pipe.",
-        HP_FROST: "Frost protection of the heat pump: the water in it got close to freezing. "
-        "Ökofen: call the service technician if it occurs often.",
         HP_HIGH_PRESSURE: "The pressure in the refrigerant circuit of the heat pump got too high. "
         "Ökofen: call the service technician if it occurs often.",
         HP_LOW_PRESSURE: "The pressure in the refrigerant circuit of the heat pump got too low. "
         "Ökofen: call the service technician if it occurs often.",
-        HP_FLOW_TOO_HOT: "The flow of the heat pump got hotter than allowed. It restarts by itself "
-        "once the return has cooled down.",
         HP_WATER_FLOW: "Too little water flows through the heat pump. Vent the system; the pump "
         "and the diverter valve have to be checked.",
         HP_RETURN_COLD: "The return is colder than the heat pump needs (20 °C). The "
@@ -206,8 +207,8 @@ ADVICE: dict[str, dict[str, str]] = {
         "operator. It continues by itself.",
         HP_DEFROST: "Defrosting the heat pump took longer than allowed. If this happens several "
         "times the heat pump stops and has to be checked.",
-        HP_NO_HEAT: "The compressor runs but flow and return stay almost equal: the "
-        "heat pump delivers no heat. Call the service technician.",
+        HP_NO_HEAT: "The compressor runs but flow and return stay almost equal: the heat pump "
+        "delivers no heat. Ökofen: call the service technician if it occurs often.",
         HP_HEAT_METER: "The heat meter of the heat pump failed. Heating continues, "
         "only the metering stops.",
         HP_OTHER: "Fault in the heat pump. Ökofen: call the service technician if it "
@@ -227,10 +228,13 @@ ADVICE: dict[str, dict[str, str]] = {
         "Signal. Das ist ein Fall für den Kundendienst.",
         ANALOG_INPUT: "Ein Analogeingang bekommt ein falsches Signal, etwa ein "
         "eingeschaltetes, aber nicht angeschlossenes Wiegesystem.",
-        MOTOR: "Ein Motor, eine Pumpe oder ein Gebläse ist defekt oder zieht zu viel "
-        "Strom; die Meldung nennt das Teil. Das ist ein Fall für den Kundendienst.",
+        MOTOR: "Ein Antrieb oder elektrisches Teil des Kessels (Motor, Pumpe, Gebläse, Zünder, "
+        "Ventil) ist defekt oder zieht zu viel Strom; die Meldung nennt das Teil. Das "
+        "ist ein Fall für den Kundendienst.",
         ROOM_DISCHARGE: "Der Motor der Raumaustragung steht: überhitzt (abkühlen "
         "lassen), durch Pellets oder Staub blockiert, oder es kommen keine Pellets an.",
+        BALL_VALVE: "Die Kugelschleuse, die die Pellets zum Brenner lässt, hat ihre Endlage nicht "
+        "erreicht. Das ist ein Fall für den Kundendienst.",
         NO_PELLETS_AT_BURNER: "Am Brenner kommen keine Pellets an. Prüfen, ob Pellets im "
         "Lager sind; sonst blockieren Pellets oder Staub den Zwischenbehälter.",
         EMERGENCY_STOP: "Der Not-Aus-Schalter ist gedrückt, meist an der Tür zum "
@@ -239,7 +243,7 @@ ADVICE: dict[str, dict[str, str]] = {
         "nach Rücksprache mit dem Kundendienst zurücksetzen. Auch ein defekter Ausgang "
         "löst diese Meldung aus.",
         IGNITION: "Die Pellets haben in drei Versuchen nicht gezündet. Prüfen, ob "
-        "Pellets im Lager sind, und Zündrohr und Brennteller reinigen. Nach dem "
+        "Pellets im Lager sind, und Zündrohr und Brennerteller reinigen. Nach dem "
         "Reinigen muss der Flammraumfühler wieder richtig sitzen.",
         FLAME: "Der Feuerraum ist im Betrieb unter 120 °C gefallen und hat sich nicht "
         "erholt. Prüfen, ob Pellets im Lager sind; sonst bilden die Pellets im "
@@ -256,7 +260,7 @@ ADVICE: dict[str, dict[str, str]] = {
         "auf Verstopfung prüfen und die Box richtig schließen und verriegeln.",
         EXTERNAL_DEVICE: "Ein angeschlossenes Gerät meldet einen Fehler, bei "
         "Brennwertkesseln meist die Kondensatpumpe. Prüfen und reinigen.",
-        BURNER_PLATE: "Der Brennteller bewegt sich nicht wie erwartet. Prüfen, reinigen "
+        BURNER_PLATE: "Der Brennerteller bewegt sich nicht wie erwartet. Prüfen, reinigen "
         "und einstellen.",
         HOPPER_LID: "Der Deckel des Pelletbehälters ist offen.",
         PELLETS_LOW: "Das Pelletlager ist unter die eingestellte Warnmenge gefallen. "
@@ -266,21 +270,17 @@ ADVICE: dict[str, dict[str, str]] = {
         "Kundendienst.",
         WATER_PRESSURE: "Der Wasserdruck der Heizungsanlage ist unter 1 bar gefallen. "
         "Druck prüfen, nachfüllen und nach Undichtigkeiten suchen.",
-        ASH_CHANNEL_HOT: "Die Ascheschnecke wurde wiederholt heißer als 80 °C; nach dem "
-        "dritten Mal schaltet der Kessel ab. Die Verbrennung stimmt nicht: Brennteller "
-        "reinigen.",
+        ASH_CHANNEL_HOT: "Die Ascheschnecke wurde wiederholt heißer als 80 °C; nach dem dritten Mal "
+        "schaltet der Kessel ab. Ökofen nennt als Ursache eine Verbrennung, die nicht "
+        "stimmt; der Brennerteller ist zu reinigen.",
         CLEANING_JAMMED: "Die Reinigung des Wärmetauschers klemmt. Der Kessel läuft weiter. Prüfen "
         "lassen.",
         NO_FLUSHING: "Die Spülung des Brennwert-Wärmetauschers bekommt kein Wasser. Der "
         "Kessel läuft weiter. Wasserzufuhr und Leitung prüfen.",
-        HP_FROST: "Frostschutz der Wärmepumpe: das Wasser darin war nahe am Gefrieren. "
-        "Ökofen: Kundendienst rufen, wenn es häufig auftritt.",
         HP_HIGH_PRESSURE: "Der Druck im Kältekreis der Wärmepumpe wurde zu hoch. "
         "Ökofen: Kundendienst rufen, wenn es häufig auftritt.",
         HP_LOW_PRESSURE: "Der Druck im Kältekreis der Wärmepumpe wurde zu niedrig. "
         "Ökofen: Kundendienst rufen, wenn es häufig auftritt.",
-        HP_FLOW_TOO_HOT: "Der Vorlauf der Wärmepumpe wurde heißer als erlaubt. Sie startet von selbst "
-        "wieder, wenn der Rücklauf abgekühlt ist.",
         HP_WATER_FLOW: "Durch die Wärmepumpe fließt zu wenig Wasser. Anlage entlüften; Pumpe und "
         "Umschaltventil sind zu prüfen.",
         HP_RETURN_COLD: "Der Rücklauf ist kälter, als die Wärmepumpe braucht (20 °C). "
@@ -289,8 +289,9 @@ ADVICE: dict[str, dict[str, str]] = {
         "läuft von selbst weiter.",
         HP_DEFROST: "Das Abtauen der Wärmepumpe hat länger gedauert als erlaubt. Passiert das "
         "mehrmals, bleibt die Wärmepumpe stehen und muss geprüft werden.",
-        HP_NO_HEAT: "Der Verdichter läuft, aber Vor- und Rücklauf bleiben fast gleich: "
-        "die Wärmepumpe liefert keine Wärme. Kundendienst rufen.",
+        HP_NO_HEAT: "Der Verdichter läuft, aber Vor- und Rücklauf bleiben fast gleich: Die "
+        "Wärmepumpe liefert keine Wärme. Ökofen: Kundendienst rufen, wenn es häufig "
+        "auftritt.",
         HP_HEAT_METER: "Der Wärmezähler der Wärmepumpe ist ausgefallen. Geheizt wird "
         "weiter, nur die Zählung steht.",
         HP_OTHER: "Störung in der Wärmepumpe. Ökofen: Kundendienst rufen, wenn sie "
@@ -303,17 +304,20 @@ ADVICE: dict[str, dict[str, str]] = {
         "C'est l'affaire du technicien.",
         BUS: "Les appareils ne communiquent plus : câblage, alimentation ou versions de "
         "logiciel différentes. Si cela persiste, appeler le technicien.",
-        RADIO: "La commande à distance radio n'est pas reçue : pile vide, hors de "
-        "portée ou récepteur non raccordé.",
+        RADIO: "La télécommande radio n'est plus captée : pile usée, hors de portée ou "
+        "récepteur non raccordé.",
         EXTERNAL_FAULT: "Un appareil externe raccordé au régulateur signale un défaut.",
-        PRESSURE_SENSOR: "Le capteur de dépression de la chaudière ne livre pas de "
-        "signal valable. C'est l'affaire du technicien.",
+        PRESSURE_SENSOR: "Le capteur de dépression de la chaudière ne fournit pas de signal valide. "
+        "C'est l'affaire du technicien.",
         ANALOG_INPUT: "Une entrée analogique reçoit un signal erroné, par exemple un "
         "système de pesée activé mais non raccordé.",
-        MOTOR: "Un moteur, une pompe ou un ventilateur est défectueux ou consomme trop "
-        "de courant ; le message le nomme. C'est l'affaire du technicien.",
+        MOTOR: "Un entraînement ou un élément électrique de la chaudière (moteur, pompe, "
+        "ventilateur, allumeur, vanne) est défectueux ou consomme trop de courant ; le "
+        "message le nomme. C'est l'affaire du technicien.",
         ROOM_DISCHARGE: "Le moteur d'extraction du silo est arrêté : surchauffe (laisser "
         "refroidir), blocage par des granulés ou de la poussière, ou pas de granulés.",
+        BALL_VALVE: "L'écluse à boule qui laisse passer les granulés vers le brûleur n'a pas atteint "
+        "sa position finale. C'est l'affaire du technicien.",
         NO_PELLETS_AT_BURNER: "Aucun granulé n'arrive au brûleur. Vérifier qu'il y a des "
         "granulés dans le silo ; sinon des granulés ou de la poussière bloquent la "
         "trémie de la chaudière.",
@@ -350,22 +354,18 @@ ADVICE: dict[str, dict[str, str]] = {
         "Une seule sortie défectueuse provoque plusieurs de ces messages à la fois. "
         "C'est l'affaire du technicien.",
         WATER_PRESSURE: "La pression d'eau de l'installation est passée sous 1 bar. "
-        "Vérifier la pression, compléter et chercher une fuite.",
-        ASH_CHANNEL_HOT: "La vis à cendres a dépassé plusieurs fois 80 °C ; à la "
-        "troisième fois la chaudière s'arrête. La combustion n'est pas bonne : "
-        "nettoyer l'assiette de combustion.",
+        "Vérifier la pression, faire l'appoint et chercher une fuite.",
+        ASH_CHANNEL_HOT: "La vis à cendres a dépassé plusieurs fois 80 °C ; à la troisième fois la "
+        "chaudière s'arrête. Ökofen donne pour cause une mauvaise combustion ; "
+        "l'assiette de combustion est à nettoyer.",
         CLEANING_JAMMED: "Le nettoyage de l'échangeur est bloqué. La chaudière continue de "
         "fonctionner. Faire vérifier.",
         NO_FLUSHING: "Le rinçage de l'échangeur à condensation ne reçoit pas d'eau. La "
         "chaudière continue de fonctionner. Vérifier l'arrivée d'eau et la conduite.",
-        HP_FROST: "Protection antigel de la pompe à chaleur : l'eau a failli geler. "
-        "Ökofen : appeler le technicien si cela se produit souvent.",
         HP_HIGH_PRESSURE: "La pression du circuit frigorifique de la pompe à chaleur est montée trop haut. "
         "Ökofen : appeler le technicien si cela se produit souvent.",
         HP_LOW_PRESSURE: "La pression du circuit frigorifique de la pompe à chaleur est descendue trop bas. "
         "Ökofen : appeler le technicien si cela se produit souvent.",
-        HP_FLOW_TOO_HOT: "Le départ de la pompe à chaleur est devenu plus chaud qu'autorisé. Elle "
-        "redémarre seule quand le retour a refroidi.",
         HP_WATER_FLOW: "Trop peu d'eau traverse la pompe à chaleur. Purger l'installation ; la "
         "pompe et la vanne d'inversion sont à vérifier.",
         HP_RETURN_COLD: "Le retour est plus froid que ce qu'il faut à la pompe à "
@@ -375,8 +375,9 @@ ADVICE: dict[str, dict[str, str]] = {
         "gestionnaire du réseau. Elle reprend seule.",
         HP_DEFROST: "Le dégivrage de la pompe à chaleur a duré plus longtemps qu'autorisé. Si "
         "cela se répète, la pompe à chaleur s'arrête et doit être vérifiée.",
-        HP_NO_HEAT: "Le compresseur tourne mais départ et retour restent presque "
-        "égaux : la pompe à chaleur ne fournit pas de chaleur. Appeler le technicien.",
+        HP_NO_HEAT: "Le compresseur tourne mais départ et retour restent presque égaux : la pompe à "
+        "chaleur ne fournit pas de chaleur. Ökofen : appeler le technicien si cela se "
+        "produit souvent.",
         HP_HEAT_METER: "Le compteur de chaleur de la pompe à chaleur est en panne. Le "
         "chauffage continue, seul le comptage s'arrête.",
         HP_OTHER: "Défaut de la pompe à chaleur. Ökofen : appeler le technicien s'il "
@@ -386,7 +387,7 @@ ADVICE: dict[str, dict[str, str]] = {
 
 
 def topic(code: Optional[int], text: str = "", heat_pump: bool = False) -> Optional[str]:
-    """Topic of a message number, `None` where the list does not know it.
+    """Topic of a message number, `None` where it is not known for certain.
 
     `heat_pump` says whether the installation has one. Without a heat pump the
     numbers of its list are never used, so a number the boiler list does not
@@ -395,9 +396,7 @@ def topic(code: Optional[int], text: str = "", heat_pump: bool = False) -> Optio
     if not isinstance(code, int) or isinstance(code, bool):
         return None
     if 1001 <= code <= 1020:
-        if _OPEN_CIRCUIT_RE.search(text or ""):
-            return SENSOR
-        return HEAT_PUMP_CODE_TOPICS.get(code) if heat_pump else None
+        return SENSOR if _OPEN_CIRCUIT_RE.search(text or "") else None
     if code in CODE_TOPICS:
         return CODE_TOPICS[code]
     return HEAT_PUMP_CODE_TOPICS.get(code) if heat_pump else None

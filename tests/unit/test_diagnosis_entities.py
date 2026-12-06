@@ -100,6 +100,9 @@ async def test_pellet_installation(hass, enable_custom_integrations):
     last = hass.states.get("sensor.pellematic_last_message")
     assert last.state == "PE 1 Pellets Warnung"
     assert last.attributes["code"] == 5054
+    assert last.attributes["advice"].startswith("The pellet store fell below")
+    assert diagnosis.attributes["findings"][0]["advice"] == last.attributes["advice"]
+    assert messages[0].data["advice"] == last.attributes["advice"]
     assert hass.states.get("sensor.pellematic_message_count").state == "1"
     assert [e.data["code"] for e in messages] == [5054]
     assert [(e.data["code"], e.data["active"]) for e in findings] == [("boiler_message", True)]

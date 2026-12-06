@@ -15,6 +15,7 @@ import pytest
 
 from custom_components.oekofen_pellematic_compact.diagnosis import (
     BURN_SETTLE_SECONDS,
+    COMBUSTION_MAX_GAP_SECONDS,
     DAY,
     FLAME_UNSTABLE,
     MESSAGES,
@@ -148,6 +149,55 @@ def test_a_polling_gap_restarts_the_settling_time():
     assert boiler.heater.flame_dips == []
 
 
+def test_one_dip_with_a_polling_gap_inside_is_one_dip():
+    boiler = _Boiler().settled_burn().run(300, chamber=100)
+    boiler.now += 3600
+    boiler.run(BURN_SETTLE_SECONDS + 300, chamber=100)
+
+    assert len(boiler.heater.flame_dips) == 1
+
+
+def test_one_dip_with_a_restart_inside_is_one_dip():
+    boiler = _Boiler().settled_burn().run(300, chamber=100)
+    restarted = _Boiler(HeaterHealth(boiler.heater.as_dict()), start=boiler.now + 120)
+    restarted.run(BURN_SETTLE_SECONDS + 300, chamber=100)
+
+    assert len(restarted.heater.flame_dips) == 1
+
+
+def test_one_dip_with_the_boiler_leaving_full_burn_inside_is_one_dip():
+    """The recovery may show another state; the chamber never got warm in between."""
+    boiler = _Boiler().settled_burn().run(300, chamber=100)
+    boiler.run(300, state=STATE_IGNITION, chamber=100).run(BURN_SETTLE_SECONDS + 300, chamber=100)
+
+    assert len(boiler.heater.flame_dips) == 1
+
+
+def test_a_second_dip_after_the_chamber_was_warm_counts_again():
+    boiler = _Boiler().settled_burn().run(300, chamber=100).run(60, chamber=150).run(300, chamber=100)
+
+    assert len(boiler.heater.flame_dips) == 2
+
+
+@pytest.mark.parametrize("interval", [10, 60, 300, 301, 600, COMBUSTION_MAX_GAP_SECONDS])
+def test_the_checks_work_at_every_usual_scan_interval(interval):
+    heater, now = HeaterHealth(), 0.0
+    for _ in range(int(3 * 3600 // interval)):
+        heater.update(_pe(chamber=95, pressure=60.0), now)
+        now += interval
+
+    assert len(heater.flame_dips) == 1 and len(heater.pressure_shortfalls) == 1
+
+
+def test_readings_further_apart_than_the_limit_are_not_judged():
+    heater, now = HeaterHealth(), 0.0
+    for _ in range(40):
+        heater.update(_pe(chamber=95, pressure=60.0), now)
+        now += COMBUSTION_MAX_GAP_SECONDS + 1
+
+    assert heater.flame_dips == [] and heater.pressure_shortfalls == []
+
+
 def test_bare_values_are_not_judged():
     """Old firmware sends raw tenths without metadata: 1100 is 110.0 °C, 115 would be 11.5 °C."""
     heater = HeaterHealth()
@@ -159,7 +209,7 @@ def test_bare_values_are_not_judged():
         )
 
     assert heater.flame_dips == [] and heater.pressure_shortfalls == []
-    assert heater.pressure_stuck_minutes is None
+    assert heater.pressure_stuck is None
 
 
 # ------------------------------------------------------- negative pressure
@@ -203,6 +253,32 @@ def test_three_shortfalls_in_a_week_are_a_notice():
     assert finding["status"] == STATUS_NOTICE and finding["value"] == 3
 
 
+def test_one_shortfall_with_restarts_inside_is_one_shortfall():
+    boiler = _Boiler().settled_burn().run(300, pressure=70.0)
+    for _ in range(3):
+        boiler = _Boiler(HeaterHealth(boiler.heater.as_dict()), start=boiler.now + 60)
+        boiler.run(BURN_SETTLE_SECONDS + 300, pressure=70.0)
+
+    assert len(boiler.heater.pressure_shortfalls) == 1
+
+
+def test_a_shortfall_in_the_first_minutes_of_a_burn_is_not_judged():
+    boiler = _Boiler().run(BURN_SETTLE_SECONDS - STEP, pressure=60.0)
+
+    assert boiler.heater.pressure_shortfalls == []
+
+
+def test_a_bare_set_point_is_not_compared():
+    """Value with metadata, set point without: no common scale."""
+    heater = HeaterHealth()
+    for i in range(100):
+        reading = _pe(pressure=70.0)
+        reading["L_lowpressure_set"] = 800
+        heater.update(reading, i * STEP)
+
+    assert heater.pressure_shortfalls == []
+
+
 def test_low_pressure_while_starting_or_off_is_no_shortfall():
     """The fan spins up and down there: 30 to 70 below the set point is normal."""
     boiler = _Boiler().run(1800, state=STATE_IGNITION, pressure=40.0).run(1800, state=OFF, pressure=50.0, fan=0)
@@ -233,10 +309,49 @@ def test_a_still_reading_with_the_fan_running_is_a_stuck_sensor():
     assert finding["status"] == STATUS_NOTICE and finding["value"] == PRESSURE_STUCK_SECONDS // 60
 
 
+def test_the_stuck_finding_stays_through_the_pause_between_burns():
+    """It only clears when the reading moves, so it does not come and go with every burn."""
+    boiler = _varied(_Boiler()).run(PRESSURE_STUCK_SECONDS + STEP, pressure=80.0)
+    boiler.run(3600, state=OFF, pressure=80.0, fan=0)
+    assert PRESSURE_SENSOR_STUCK in boiler.codes()
+
+    boiler.run(120, pressure=80.0)
+    assert PRESSURE_SENSOR_STUCK in boiler.codes()
+    boiler.run(STEP, pressure=79.9)
+    assert PRESSURE_SENSOR_STUCK not in boiler.codes()
+
+
+def test_the_stuck_finding_survives_a_restart():
+    boiler = _varied(_Boiler()).run(PRESSURE_STUCK_SECONDS + STEP, pressure=80.0)
+    restored = HeaterHealth(boiler.heater.as_dict())
+
+    assert restored.pressure_stuck == 80.0
+    assert restored._pressure_changes == PRESSURE_VARIES_AFTER
+    assert PRESSURE_SENSOR_STUCK in [f["code"] for f in restored.findings()]
+
+
+def test_the_stuck_check_needs_no_set_point():
+    boiler = _varied(_Boiler())
+    for _ in range(int(PRESSURE_STUCK_SECONDS // STEP) + 2):
+        reading = _pe(pressure=80.0)
+        del reading["L_lowpressure_set"]
+        boiler.heater.update(reading, boiler.now)
+        boiler.now += STEP
+
+    assert boiler.heater.pressure_stuck == 80.0
+
+
+@pytest.mark.parametrize("state", [STATE_IGNITION, STATE_FULL_BURN])
+def test_stuck_is_watched_while_igniting_and_burning(state):
+    boiler = _varied(_Boiler()).run(PRESSURE_STUCK_SECONDS + STEP, state=state, pressure=80.0)
+
+    assert boiler.heater.pressure_stuck == 80.0
+
+
 def test_stuck_needs_the_full_time():
     boiler = _varied(_Boiler()).run(PRESSURE_STUCK_SECONDS - STEP, pressure=80.0)
 
-    assert boiler.heater.pressure_stuck_minutes is None
+    assert boiler.heater.pressure_stuck is None
 
 
 def test_a_moving_reading_clears_the_finding():
@@ -251,13 +366,13 @@ def test_a_sensor_never_seen_moving_is_not_called_stuck():
     """A reading with a coarse resolution would stand still for good."""
     boiler = _Boiler().run(4 * PRESSURE_STUCK_SECONDS, pressure=80.0)
 
-    assert boiler.heater.pressure_stuck_minutes is None
+    assert boiler.heater.pressure_stuck is None
 
 
 def test_still_reading_with_the_fan_off_is_normal():
     boiler = _varied(_Boiler()).run(4 * PRESSURE_STUCK_SECONDS, state=OFF, pressure=51.0, fan=0)
 
-    assert boiler.heater.pressure_stuck_minutes is None
+    assert boiler.heater.pressure_stuck is None
 
 
 def test_few_readings_do_not_make_a_stuck_sensor():
@@ -267,7 +382,7 @@ def test_few_readings_do_not_make_a_stuck_sensor():
         boiler.heater.update(_pe(pressure=80.0), boiler.now)
         boiler.now += 300
 
-    assert boiler.heater.pressure_stuck_minutes is None
+    assert boiler.heater.pressure_stuck is None
 
 
 # ------------------------------------------------------- state and texts
@@ -302,3 +417,4 @@ def test_messages_in_every_language(language):
     (finding,) = [f for f in diagnosis.findings() if f["code"] == FLAME_UNSTABLE]
     assert "2" in finding["message"] and "120 °C" in finding["message"]
     assert finding["component"] == "pe1"
+    assert finding["experimental"] is True

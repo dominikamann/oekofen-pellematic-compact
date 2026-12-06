@@ -25,9 +25,11 @@ events. Reference values:
   What is counted here are the events before those faults. Margins from 20 days
   of one installation (12,000 minutes of full burn): chamber never below 231 °C,
   pressure never more than 2 minutes over 1 unit below its set point (set point
-  73-80), reading never still for more than 4 minutes. The 5 % and 90 s of the
-  pressure rule and the 15 minutes of the stuck sensor are chosen from that, not
-  published; both are marked experimental.
+  73-80), reading never still for more than 4 minutes (ignition and softstart
+  included). One response from another boiler sits 2.6 % below its set point with
+  the fan at 89 %. The 5 % and 90 s of the pressure rule and the 15 minutes of
+  the stuck sensor are chosen from that, not published. No real event of any of
+  the three has been seen yet, so all are marked experimental.
 * Boiler messages are explained by their number in `fault_codes.py`.
 * Flow below its set point: the temperature of the source tells where to look.
   One installation (boiler without buffer, mixed circuit, discussion #207): set
@@ -147,6 +149,7 @@ FLAME_LOW_C = 120  # below in full burn the boiler starts a 12 min recovery, the
 FLAME_REARM_C = 150  # a dip is over once the chamber is this warm again
 FLAME_DIPS_NOTICE = 2  # within WINDOW_DAYS
 BURN_SETTLE_SECONDS = 600  # full burn has to last this long before a reading is judged
+COMBUSTION_MAX_GAP_SECONDS = 900  # readings further apart are not taken as one burn
 PRESSURE_DEFICIT_SHARE = 0.05  # negative pressure this far below its set point ...
 PRESSURE_DEFICIT_SECONDS = 90  # ... for this long counts as one shortfall
 PRESSURE_SHORTFALLS_NOTICE = 3  # within WINDOW_DAYS
@@ -287,9 +290,9 @@ MESSAGES = {
         IGNITION_FAILURES: "{value} failed ignitions in 7 days - check igniter, pellet feed and ash",
         IGNITION_SLOW: "Ignition takes {value} min, much longer than usual - check igniter and burner plate",
         SHORT_CYCLING: "Short cycling ({value}) - check buffer hysteresis, minimum runtime and heating curve",
-        FLAME_UNSTABLE: "The flame nearly went out {value} times in 7 days (combustion chamber below 120 °C while burning) - check that pellets reach the burner: store, hopper on the boiler, burner plate",
+        FLAME_UNSTABLE: "The flame nearly went out {value} times in 7 days (combustion chamber below 120 °C while burning) - check that pellets reach the burner: store, hopper on the boiler, burner plate (experimental)",
         NEGATIVE_PRESSURE_LOW: "The boiler fell short of its negative pressure {value} times in 7 days - boiler door closed? cleaning due? enough fresh air? (experimental)",
-        PRESSURE_SENSOR_STUCK: "The negative pressure reading has not moved for {value} min while the fan runs - Ökofen takes that as a defective pressure sensor (experimental)",
+        PRESSURE_SENSOR_STUCK: "The negative pressure reading stood still for more than {value} min while the fan ran and has not moved since - Ökofen takes that as a defective pressure sensor (experimental)",
         FLOW_TEMPERATURE_LOW: "Flow temperature {value} K below set point for hours - check mixer, pump, boiler and the flow sensor",
         OUTSIDE_SENSOR_SUN: "Outside sensor implausible on {value} days (sun?) - shade it or move it to the north side",
         HEAT_PUMP_SHORT_CYCLING: "Compressor cycling ({value}) - check flow rate, buffer and heating curve (experimental)",
@@ -304,9 +307,9 @@ MESSAGES = {
         IGNITION_FAILURES: "{value} Fehlzündungen in 7 Tagen - Zünder, Pelletzufuhr und Asche prüfen",
         IGNITION_SLOW: "Zündung dauert {value} min, deutlich länger als üblich - Zünder und Brennerteller prüfen",
         SHORT_CYCLING: "Kessel taktet ({value}) - Puffer-Hysterese, Mindestlaufzeit und Heizkurve prüfen",
-        FLAME_UNSTABLE: "Die Flamme ist in 7 Tagen {value}-mal fast ausgegangen (Feuerraum im Betrieb unter 120 °C) - prüfen, ob Pellets am Brenner ankommen: Lager, Zwischenbehälter, Brennteller",
+        FLAME_UNSTABLE: "Die Flamme ist in 7 Tagen {value}-mal fast ausgegangen (Feuerraum im Betrieb unter 120 °C) - prüfen, ob Pellets am Brenner ankommen: Lager, Zwischenbehälter, Brennerteller (experimentell)",
         NEGATIVE_PRESSURE_LOW: "Der Kessel hat seinen Unterdruck in 7 Tagen {value}-mal nicht gehalten - Kesseltür zu? Reinigung fällig? Genug Frischluft? (experimentell)",
-        PRESSURE_SENSOR_STUCK: "Der Unterdruck-Messwert steht seit {value} min still, obwohl das Gebläse läuft - Ökofen wertet das als defekte Unterdruckmessdose (experimentell)",
+        PRESSURE_SENSOR_STUCK: "Der Unterdruck-Messwert stand bei laufendem Gebläse über {value} min still und hat sich seither nicht bewegt - Ökofen wertet das als defekte Unterdruckmessdose (experimentell)",
         FLOW_TEMPERATURE_LOW: "Vorlauf seit Stunden {value} K unter Soll - Mischer, Pumpe, Kessel und Vorlauffühler prüfen",
         OUTSIDE_SENSOR_SUN: "Außenfühler an {value} Tagen unplausibel (Sonne?) - beschatten oder an die Nordseite versetzen",
         HEAT_PUMP_SHORT_CYCLING: "Verdichter taktet ({value}) - Durchfluss, Puffer und Heizkurve prüfen (experimentell)",
@@ -321,9 +324,9 @@ MESSAGES = {
         IGNITION_FAILURES: "{value} allumages ratés en 7 jours - vérifier l'allumeur, l'alimentation et les cendres",
         IGNITION_SLOW: "L'allumage dure {value} min, bien plus que d'habitude - vérifier l'allumeur et le brûleur",
         SHORT_CYCLING: "Cycles courts ({value}) - vérifier l'hystérésis du ballon, la durée minimale et la courbe de chauffe",
-        FLAME_UNSTABLE: "La flamme a failli s'éteindre {value} fois en 7 jours (foyer sous 120 °C en fonctionnement) - vérifier que les granulés arrivent au brûleur : silo, trémie de la chaudière, assiette de combustion",
+        FLAME_UNSTABLE: "La flamme a failli s'éteindre {value} fois en 7 jours (foyer sous 120 °C en fonctionnement) - vérifier que les granulés arrivent au brûleur : silo, trémie de la chaudière, assiette de combustion (expérimental)",
         NEGATIVE_PRESSURE_LOW: "La chaudière n'a pas tenu sa dépression {value} fois en 7 jours - porte fermée ? nettoyage à faire ? assez d'air frais ? (expérimental)",
-        PRESSURE_SENSOR_STUCK: "La mesure de dépression ne bouge plus depuis {value} min alors que l'extracteur tourne - pour Ökofen, c'est un capteur de dépression défectueux (expérimental)",
+        PRESSURE_SENSOR_STUCK: "La mesure de dépression est restée figée plus de {value} min alors que l'extracteur tournait et n'a pas bougé depuis - pour Ökofen, c'est un capteur de dépression défectueux (expérimental)",
         FLOW_TEMPERATURE_LOW: "Départ {value} K sous la consigne depuis des heures - vérifier vanne, circulateur, chaudière et sonde de départ",
         OUTSIDE_SENSOR_SUN: "Sonde extérieure incohérente {value} jours (soleil ?) - l'ombrager ou la déplacer au nord",
         HEAT_PUMP_SHORT_CYCLING: "Cycles courts du compresseur ({value}) - vérifier débit, ballon et courbe (expérimental)",
@@ -600,6 +603,11 @@ class HeaterHealth:
         self.flame_dips: list[float] = stored.get("flame_dips", [])
         self.pressure_shortfalls: list[float] = stored.get("pressure_shortfalls", [])
         self._pressure_changes: int = stored.get("pressure_changes", 0)
+        # Inside an event that is already counted; persisted, so a restart in
+        # the middle of it does not count it a second time.
+        self._flame_low: bool = stored.get("flame_low", False)
+        self._deficit_counted: bool = stored.get("deficit_counted", False)
+        self.pressure_stuck: Optional[float] = stored.get("pressure_stuck")  # the reading it stands at
         # Cycling
         self.cycling = CounterRate(stored.get("cycling"))
         # Maintenance
@@ -614,9 +622,7 @@ class HeaterHealth:
         # is decided by what the boiler does once the hopper is refilled.
         self._ignition_interrupted: Optional[float] = None
         self._burn_since: Optional[float] = None  # start of the current full burn
-        self._flame_low = False  # inside a dip that is already counted
         self._deficit_since: Optional[float] = None
-        self._deficit_counted = False
         self._pressure_value: Optional[float] = None
         self._pressure_since: Optional[float] = None  # the reading has stood still since
         self._pressure_readings = 0
@@ -641,6 +647,9 @@ class HeaterHealth:
             "flame_dips": self.flame_dips,
             "pressure_shortfalls": self.pressure_shortfalls,
             "pressure_changes": self._pressure_changes,
+            "flame_low": self._flame_low,
+            "deficit_counted": self._deficit_counted,
+            "pressure_stuck": self.pressure_stuck,
             "cycling": self.cycling.snapshots,
             "maintenance_since": self.maintenance_since,
             "full_load_seconds": self.full_load_seconds,
@@ -759,51 +768,50 @@ class HeaterHealth:
         self.ignition_failures = []
         self.flame_dips = []
         self.pressure_shortfalls = []
+        self.pressure_stuck = None
 
     def _track_combustion(self, pe: dict, previous_update: Optional[float], now: float) -> None:
         """Count what the boiler works around before it stops with a fault.
 
-        Both rules follow the boiler's own fault logic (Ökofen fault list
+        The rules follow the boiler's own fault logic (Ökofen fault list
         PE781): below 120 °C in full burn it starts a recovery of 12 minutes
         and stops with fault 5037 after the third failure; a negative pressure
         it cannot reach ends in fault 5042. Only judged on responses with
-        metadata (bare values are raw tenths), once a full burn has settled,
-        and never across a polling gap.
+        metadata (bare values are raw tenths) and once a full burn has settled.
+
+        An event is counted once: it only ends when the reading was seen back
+        in order (chamber at 150 °C, pressure within its band), not when the
+        boiler leaves full burn, a reading is missed or Home Assistant restarts
+        in the middle of it.
         """
-        gap = previous_update is None or not 0 < now - previous_update <= MAX_SAMPLE_SECONDS
+        gap = previous_update is None or not 0 < now - previous_update <= COMBUSTION_MAX_GAP_SECONDS
         burning = STATE_FULL_BURN in self.states
         if not burning or gap:
             self._burn_since = now if burning else None
-            self._flame_low = False
-            self._deficit_since, self._deficit_counted = None, False
+            self._deficit_since = None
         elif self._burn_since is None:
             self._burn_since = now
         settled = self._burn_since is not None and now - self._burn_since >= BURN_SETTLE_SECONDS
 
         chamber = _number(pe.get("L_frt_temp_act")) if _has_metadata(pe.get("L_frt_temp_act")) else None
-        if chamber is None or chamber >= FLAME_REARM_C:
+        if chamber is not None and chamber >= FLAME_REARM_C:
             self._flame_low = False
-        elif settled and 0 < chamber < FLAME_LOW_C and not self._flame_low:
+        elif settled and chamber is not None and 0 < chamber < FLAME_LOW_C and not self._flame_low:
             self._flame_low = True
             self.flame_dips = self._within_window(self.flame_dips + [now], now)
 
-        metadata = _has_metadata(pe.get("L_lowpressure")) and _has_metadata(pe.get("L_lowpressure_set"))
-        pressure = _number(pe.get("L_lowpressure")) if metadata else None
-        target = _number(pe.get("L_lowpressure_set")) if metadata else None
-        short = (
-            settled
-            and pressure is not None
-            and target is not None
-            and target > 0
-            and pressure < target * (1 - PRESSURE_DEFICIT_SHARE)
-        )
-        if not short:
-            self._deficit_since, self._deficit_counted = None, False
-        elif self._deficit_since is None:
-            self._deficit_since = now
-        elif not self._deficit_counted and now - self._deficit_since >= PRESSURE_DEFICIT_SECONDS:
-            self._deficit_counted = True
-            self.pressure_shortfalls = self._within_window(self.pressure_shortfalls + [now], now)
+        pressure = _number(pe.get("L_lowpressure")) if _has_metadata(pe.get("L_lowpressure")) else None
+        target = _number(pe.get("L_lowpressure_set")) if _has_metadata(pe.get("L_lowpressure_set")) else None
+        if settled and pressure is not None and target is not None and target > 0:
+            if pressure >= target * (1 - PRESSURE_DEFICIT_SHARE):
+                self._deficit_since, self._deficit_counted = None, False
+            elif self._deficit_since is None:
+                self._deficit_since = now
+            elif not self._deficit_counted and now - self._deficit_since >= PRESSURE_DEFICIT_SECONDS:
+                self._deficit_counted = True
+                self.pressure_shortfalls = self._within_window(self.pressure_shortfalls + [now], now)
+        else:
+            self._deficit_since = None
 
         fan = _number(pe.get("L_fluegas"))
         watched = (
@@ -815,12 +823,21 @@ class HeaterHealth:
         if not watched:
             self._pressure_value = self._pressure_since = None
             self._pressure_readings = 0
-        elif pressure != self._pressure_value:
+            return
+        if self.pressure_stuck is not None and pressure != self.pressure_stuck:
+            self.pressure_stuck = None  # it moves again
+        if pressure != self._pressure_value:
             if self._pressure_value is not None:
                 self._pressure_changes = min(self._pressure_changes + 1, PRESSURE_VARIES_AFTER)
             self._pressure_value, self._pressure_since, self._pressure_readings = pressure, now, 1
-        else:
-            self._pressure_readings += 1
+            return
+        self._pressure_readings += 1
+        if (
+            self._pressure_changes >= PRESSURE_VARIES_AFTER
+            and self._pressure_readings >= PRESSURE_STUCK_MIN_READINGS
+            and now - self._pressure_since >= PRESSURE_STUCK_SECONDS
+        ):
+            self.pressure_stuck = pressure
 
     @staticmethod
     def _within_window(times: list[float], now: float) -> list[float]:
@@ -833,18 +850,6 @@ class HeaterHealth:
     @property
     def pressure_shortfall_count(self) -> int:
         return len(self._within_window(self.pressure_shortfalls, self._now))
-
-    @property
-    def pressure_stuck_minutes(self) -> Optional[int]:
-        """Minutes the negative pressure reading has stood still while the fan runs, once that is a finding."""
-        if (
-            self._pressure_since is None
-            or self._pressure_changes < PRESSURE_VARIES_AFTER
-            or self._pressure_readings < PRESSURE_STUCK_MIN_READINGS
-            or self._now - self._pressure_since < PRESSURE_STUCK_SECONDS
-        ):
-            return None
-        return int((self._now - self._pressure_since) // 60)
 
     def _track_ignition(self, previous: set[int], now: float) -> None:
         igniting = STATE_IGNITION in self.states
@@ -995,11 +1000,21 @@ class HeaterHealth:
             found.append(_finding(IGNITION_SLOW, STATUS_NOTICE, round(self.ignition_avg, 1)))
 
         if self.flame_dip_count >= FLAME_DIPS_NOTICE:
-            found.append(_finding(FLAME_UNSTABLE, STATUS_NOTICE, self.flame_dip_count))
+            found.append(
+                _finding(FLAME_UNSTABLE, STATUS_NOTICE, self.flame_dip_count, experimental=True)
+            )
         if self.pressure_shortfall_count >= PRESSURE_SHORTFALLS_NOTICE:
-            found.append(_finding(NEGATIVE_PRESSURE_LOW, STATUS_NOTICE, self.pressure_shortfall_count))
-        if self.pressure_stuck_minutes is not None:
-            found.append(_finding(PRESSURE_SENSOR_STUCK, STATUS_NOTICE, self.pressure_stuck_minutes))
+            found.append(
+                _finding(
+                    NEGATIVE_PRESSURE_LOW, STATUS_NOTICE, self.pressure_shortfall_count, experimental=True
+                )
+            )
+        if self.pressure_stuck is not None:
+            found.append(
+                _finding(
+                    PRESSURE_SENSOR_STUCK, STATUS_NOTICE, PRESSURE_STUCK_SECONDS // 60, experimental=True
+                )
+            )
 
         starts, runtime = self.starts_per_day, self.runtime_per_start
         status = None
