@@ -25,7 +25,7 @@ firmware actually delivers.
 | **Ignition problems** | 3 or more failed ignitions within 7 days | `warning` |
 | **Slow ignition** | Ignition takes 50 % longer than the boiler's own reference (worn igniter, dirty burner plate) | `notice` |
 | **Short cycling** | Burner starts per day and minutes per start (7-day average). Reference: 1-3 starts a day, about an hour or more per start. Notice from >10 starts or <60 min, inefficient from >15 starts or <30 min | `notice`, `inefficient` |
-| **Flow temperature not reached** | A heating circuit stays more than 5 K below its set point for 4 hours with the pump running. Where exactly one buffer (or, without a buffer, one boiler or heat pump) feeds the circuits (a buffer next to a heat pump does not count: the heat pump can feed the circuits directly), its temperature over the last hours tells where to look: at or above the set point, the heat is lost on the way (mixer, pump, air, or a flow sensor that reads too low); hardly above the flow, the source falls short or the heating curve asks for too much. In between, and where the source is not certain, no cause is named | `warning` |
+| **Flow temperature not reached** | A heating circuit stays more than 5 K below its set point for 4 hours with the pump running. Where exactly one buffer (or, without a buffer, one boiler or heat pump) feeds the circuits (a buffer next to a heat pump does not count: the heat pump can feed the circuits directly), its temperature over the last hours tells where to look: at or above the set point, the heat is lost on the way (mixer, pump, air, or a flow sensor that reads too low); nearer to the flow than to the set point, the source falls short or the heating curve asks for too much. In between, and where the source is not certain, no cause is named | `warning` |
 | **Outside sensor in the sun** | Readings above 45 °C or jumps of more than 6 K within an hour, on 3 days within a month | `notice` |
 | **Heat pump cycling** *(experimental)* | Compressor starts per day and minutes per run. Reference: Fraunhofer field test, 90 % of systems below ~15 starts a day; runs under 6-10 min cost efficiency | `notice`, `inefficient` |
 | **Boiler messages and faults** | Every message (`error_1` ... `error_5`) and every fault state is logged permanently | `warning`, `fault` |
@@ -95,10 +95,11 @@ actions:
 
 React to individual findings, also the mild ones, with the event
 `oekofen_pellematic_compact_finding`. It fires once when a finding appears (`active: true`) and once
-when it clears (`active: false`), with `hub`, `component`, `code`, `status`, `value` and `message`
-(`flow_temperature_low` also carries, while `active: true`, a `cause` - `heat_not_arriving`,
-`source_too_cold` or `null` - with the `source` temperature and `source_component` it was judged by,
-as they were when the finding appeared; the attributes of the diagnosis sensor keep following):
+when it clears (`active: false`), always with `hub`, `component` and `code`. While `active: true`
+it also carries `status`, `value` and `message`. For `flow_temperature_low` there is in addition
+a `cause` (`heat_not_arriving`, `source_too_cold` or `null`) with the `source` temperature and the
+`source_component` it was judged by, as they were when the finding appeared; the attributes of the
+diagnosis sensor keep following:
 
 ```yaml
 alias: Heater finding
