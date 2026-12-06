@@ -316,7 +316,7 @@ ADVICE: dict[str, dict[str, str]] = {
         "message le nomme. C'est l'affaire du technicien.",
         ROOM_DISCHARGE: "Le moteur d'extraction du silo est arrêté : surchauffe (laisser "
         "refroidir), blocage par des granulés ou de la poussière, ou pas de granulés.",
-        BALL_VALVE: "L'écluse à boule qui laisse passer les granulés vers le brûleur n'a pas atteint "
+        BALL_VALVE: "L'écluse qui laisse passer les granulés vers le brûleur n'a pas atteint "
         "sa position finale. C'est l'affaire du technicien.",
         NO_PELLETS_AT_BURNER: "Aucun granulé n'arrive au brûleur. Vérifier qu'il y a des "
         "granulés dans le silo ; sinon des granulés ou de la poussière bloquent la "
