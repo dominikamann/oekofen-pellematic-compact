@@ -26,7 +26,7 @@ FIXTURES = os.path.join(os.path.dirname(__file__), "..", "fixtures")
 
 
 def test_every_topic_has_a_text_in_every_language():
-    used = set(CODE_TOPICS.values()) | set(HEAT_PUMP_CODE_TOPICS.values())
+    used = set(CODE_TOPICS.values()) | set(HEAT_PUMP_CODE_TOPICS.values()) | {fault_codes.SENSOR}
     for language, texts in ADVICE.items():
         assert set(texts) == used, language
         assert all(text.strip() and text.endswith((".", "?")) for text in texts.values()), language
@@ -47,8 +47,26 @@ def test_every_topic_has_a_text_in_every_language():
         (5027, fault_codes.MOTOR),
         (5073, fault_codes.NO_FLUSHING),
         (2003, fault_codes.SENSOR),
+        (2020, fault_codes.SENSOR),
         (3003, fault_codes.CONTROLLER_INPUT),
+        (3020, fault_codes.CONTROLLER_INPUT),
         (4006, fault_codes.BUS),
+        (4025, fault_codes.RADIO),
+        # One by one where a mix-up would mislead.
+        (5019, fault_codes.MOTOR),  # igniter
+        (5022, fault_codes.MOTOR),  # solenoid valve
+        (5031, fault_codes.BALL_VALVE),
+        (5045, fault_codes.NO_PELLETS_AT_BURNER),
+        (5032, fault_codes.EMERGENCY_STOP),
+        (5033, fault_codes.SAFETY_LIMITER),
+        (5036, fault_codes.FLAME),
+        (5041, fault_codes.NEGATIVE_PRESSURE),
+        (5044, fault_codes.ASH),
+        (5050, fault_codes.ASH),
+        (5069, fault_codes.OUTPUT),
+        (5070, fault_codes.WATER_PRESSURE),
+        (5071, fault_codes.ASH_CHANNEL_HOT),
+        (5072, fault_codes.CLEANING_JAMMED),
     ],
 )
 def test_boiler_numbers(code, expected):
@@ -56,7 +74,9 @@ def test_boiler_numbers(code, expected):
     assert topic(code, heat_pump=True) == expected
 
 
-@pytest.mark.parametrize("code", [None, 0, 999, 5074, 6000, 5049, True, "5054", 5054.0])
+@pytest.mark.parametrize(
+    "code", [None, 0, 999, 5074, 6000, 5049, True, "5054", 5054.0, 4024, 5048]  # the last two: too little known
+)
 def test_unknown_numbers_get_no_text(code):
     assert explain(code, "en") is None
     assert explain(code, "en", heat_pump=True) is None
@@ -69,18 +89,45 @@ def test_heat_pump_numbers_need_a_heat_pump():
     assert explain(1709, "de", heat_pump=True).startswith("Störung in der Wärmepumpe")
 
 
+@pytest.mark.parametrize(
+    "code,expected",
+    [
+        (1043, fault_codes.HP_LOW_PRESSURE),
+        (1044, fault_codes.HP_HIGH_PRESSURE),
+        (1023, fault_codes.HP_RETURN_COLD),
+        (1028, fault_codes.HP_BLOCKED),
+        (1031, fault_codes.HP_DEFROST),
+        (1047, fault_codes.HP_NO_HEAT),
+        (1052, fault_codes.HP_HEAT_METER),
+    ],
+)
+def test_heat_pump_numbers(code, expected):
+    assert topic(code, heat_pump=True) == expected
+    assert topic(code) is None
+
+
+def test_boiler_numbers_never_take_a_heat_pump_text():
+    assert not set(CODE_TOPICS) & set(HEAT_PUMP_CODE_TOPICS)
+    assert all(not 1001 <= code <= 1020 for code in HEAT_PUMP_CODE_TOPICS)
+    assert topic(5026, heat_pump=True) == fault_codes.ROOM_DISCHARGE
+
+
 @pytest.mark.parametrize("text", ["HK1 Vorlauf FB", "Boiler sensor BS", "Sonde chaudière OUV"])
-def test_colliding_numbers_are_told_apart_by_the_text(text):
+def test_a_sensor_message_in_the_shared_block_is_explained(text):
     """1001-1020 are a sensor at the controller or a heat pump message."""
     assert topic(1004, text) == fault_codes.SENSOR
     assert topic(1004, text, heat_pump=True) == fault_codes.SENSOR
 
 
-def test_colliding_number_without_the_sensor_abbreviation():
-    assert topic(1016, "Max. Vorlauftemperatur") is None
-    assert topic(1016, "Max. Vorlauftemperatur", heat_pump=True) == fault_codes.HP_FLOW_TOO_HOT
-    # "FB" inside a word is no abbreviation.
-    assert topic(1016, "SFBX", heat_pump=True) == fault_codes.HP_FLOW_TOO_HOT
+@pytest.mark.parametrize(
+    "text",
+    ["Max. Vorlauftemperatur", "Buitenvoeler onderbr.", "HK1 Vorlauf Fb", "SFBX", "", "Sonda esterna"],
+)
+@pytest.mark.parametrize("code", [1001, 1003, 1016, 1020])
+def test_the_shared_block_stays_unexplained_where_the_text_does_not_settle_it(code, text):
+    """Another language of the Touch, or a heat pump message: better no text than a wrong one."""
+    assert topic(code, text) is None
+    assert topic(code, text, heat_pump=True) is None
 
 
 def test_unknown_language_falls_back_to_english():
@@ -129,6 +176,24 @@ def test_finding_without_a_known_number_stays_as_it_was():
 
     assert finding["advice"] is None
     assert finding["message"] == "Boiler message: Something new"
+
+
+def test_the_finding_passes_the_text_on_for_the_shared_block():
+    sensor = _with_message("de", "05-12-2026 18:21:32|HK1 Vorlauf FB [1001]", wp1={"L_state": 0})
+    other = _with_message("de", "05-12-2026 18:21:32|Frostschutz [1001]", wp1={"L_state": 0})
+
+    assert sensor.findings()[0]["advice"].startswith("Ein Temperaturfühler meldet")
+    assert other.findings()[0]["advice"] is None
+
+
+def test_a_boiler_in_a_warning_state_without_a_number_gets_no_advice():
+    """`!Asche!` as a state is a boiler message too, but it has no number to look up."""
+    diagnosis = Diagnosis({}, "en")
+    diagnosis.update({"pe1": {"L_state": {"val": 8, "format": "0:a|1:b"}, "L_statetext": "Asche"}}, 0.0, "t")
+    (finding,) = [f for f in diagnosis.findings() if f["code"] == "boiler_message"]
+
+    assert finding["component"] == "pe1" and "advice" not in finding
+    assert finding["message"] == "Boiler message: Asche"
 
 
 def test_heat_pump_number_is_explained_once_a_heat_pump_is_there():

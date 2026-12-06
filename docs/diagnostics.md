@@ -24,16 +24,18 @@ firmware actually delivers.
 | **Maintenance due** | Full-load hours since the last maintenance (Ökofen: 1800 h) or one year | `maintenance_due` |
 | **Ignition problems** | 3 or more failed ignitions within 7 days | `warning` |
 | **Slow ignition** | Ignition takes 50 % longer than the boiler's own reference (worn igniter, dirty burner plate) | `notice` |
-| **Flame nearly lost** | The combustion chamber falls below 120 °C during full burn, twice within 7 days. At that point the boiler itself starts a recovery of 12 minutes, and after the third failed recovery it stops with a fault. Usually pellets do not reach the burner | `notice` |
+| **Flame nearly lost** *(experimental)* | The combustion chamber falls below 120 °C during full burn, twice within 7 days. At that point the boiler itself starts a recovery of 12 minutes, and after the third failed recovery it stops with a fault. Usually pellets do not reach the burner | `notice` |
 | **Negative pressure not held** *(experimental)* | During full burn the negative pressure stays more than 5 % below its set point for 90 seconds, three times within 7 days. A boiler that cannot reach its negative pressure ends in a fault: door not closed, boiler fouled, too little fresh air | `notice` |
-| **Pressure sensor stuck** *(experimental)* | The negative pressure reading does not move for 15 minutes while the fan runs (Ökofen calls 7 minutes without a change a defective sensor) | `notice` |
+| **Pressure sensor stuck** *(experimental)* | The negative pressure reading does not move for 15 minutes while the boiler ignites or burns and the fan runs (Ökofen calls 7 minutes without a change a defective sensor). Only on a sensor that was seen moving before; the finding stays until the reading moves again | `notice` |
 | **Short cycling** | Burner starts per day and minutes per start (7-day average). Reference: 1-3 starts a day, about an hour or more per start. Notice from >10 starts or <60 min, inefficient from >15 starts or <30 min | `notice`, `inefficient` |
 | **Flow temperature not reached** | A heating circuit stays more than 5 K below its set point for 4 hours with the pump running. Where exactly one buffer (or, without a buffer, one boiler or heat pump) feeds the circuits (a buffer next to a heat pump does not count: the heat pump can feed the circuits directly), its temperature over the last hours tells where to look: at or above the set point, the heat is lost on the way (mixer, pump, air, or a flow sensor that reads too low); nearer to the flow than to the set point, the source falls short or the heating curve asks for too much. In between, and where the source is not certain, no cause is named | `warning` |
 | **Outside sensor in the sun** | Readings above 45 °C or jumps of more than 6 K within an hour, on 3 days within a month | `notice` |
 | **Heat pump cycling** *(experimental)* | Compressor starts per day and minutes per run. Reference: Fraunhofer field test, 90 % of systems below ~15 starts a day; runs under 6-10 min cost efficiency | `notice`, `inefficient` |
 | **Boiler messages and faults** | Every message (`error_1` ... `error_5`) and every fault state is logged permanently. A message with a number from Ökofen's fault list comes with a short explanation in English, German or French: what it means and what you can check yourself, for example *ignition*: pellets in the store? ignition tube and burner plate clean? | `warning`, `fault` |
 
-Checks whose values your firmware does not send are skipped silently.
+Checks whose values your firmware does not send are skipped silently. The three combustion checks
+(flame, negative pressure, pressure sensor) also need old firmware to be newer than the bare-value
+format, and readings no more than 15 minutes apart: with a longer scan interval they do not run.
 
 ## Entities
 

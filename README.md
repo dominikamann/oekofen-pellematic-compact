@@ -107,8 +107,8 @@ firmware actually delivers.
 > 27 December 2025, days before faults started on New Year's Eve, and raised no false alarm in
 > three years.
 
-It detects fouling and due cleaning, due maintenance, slow and failed ignitions, short cycling,
-a flow that does not reach its set point, an outside sensor in the sun, heat pump cycling and
+It detects fouling and due cleaning, due maintenance, slow and failed ignitions, a flame that
+nearly goes out, short cycling, a flow that does not reach its set point, an outside sensor in the sun, heat pump cycling and
 every boiler message. Each finding comes with a status, the reason and what to check, as
 entities, persistent notifications and events for your own automations.
 
