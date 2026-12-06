@@ -16,6 +16,7 @@ from .const import (
 )
 from .dynamic_discovery import discover_all_entities
 from .diagnosis_entities import create_diagnosis_sensors
+from . import state_bits
 
 from homeassistant.const import (
     CONF_NAME,
@@ -519,7 +520,19 @@ class PellematicSensor(SensorEntity):
 
     @property
     def extra_state_attributes(self):
-        return None
+        """Decoded state bits for `L_state` of hk, ww, pu and sk, else nothing."""
+        if self._key.lower() != "l_state" or state_bits.kind_of(self._prefix) is None:
+            return None
+        try:
+            raw_data = self._hub.data[self._prefix][self._key]
+        except (KeyError, TypeError):
+            return None
+        hass = getattr(self, "hass", None)
+        language = hass.config.language if hass is not None else "en"
+        return {
+            "flags": state_bits.flags(self._prefix, raw_data),
+            "flags_text": state_bits.describe(self._prefix, raw_data, language),
+        }
 
     @property
     def should_poll(self) -> bool:
