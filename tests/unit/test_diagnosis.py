@@ -17,6 +17,7 @@ from custom_components.oekofen_pellematic_compact.diagnosis import (
     AmbientHealth,
     CircuitHealth,
     Diagnosis,
+    notification_for,
     HeaterHealth,
     HeatPumpHealth,
     MessageLog,
@@ -435,6 +436,204 @@ def test_flow_temperature_low_needs_scalable_values():
     for now in (0, 4 * 3600):
         circuit.update({"L_flowtemp_act": 262, "L_flowtemp_set": "268", "L_pump": "true"}, now)
     assert circuit.findings() == []
+
+
+def _below_for_hours(actual, target, source, hours=5, step=300, start=0, circuit=None):
+    """Flow below its set point from `start` on; `source` in °C, or a function of the time."""
+    circuit = circuit or CircuitHealth()
+    for now in range(start, start + hours * 3600 + 1, step):
+        value = source(now) if callable(source) else source
+        circuit.update(_hk(actual, target), now, None if value is None else ("pe1", value))
+    return circuit
+
+
+def _cause(circuit):
+    finding = circuit.findings()[0]
+    return finding["cause"], finding["source"]
+
+
+def test_flow_low_with_a_hot_source_is_lost_on_the_way():
+    """Discussion #207: set 53, flow 44, boiler 58 - the flow sensor read too low."""
+    finding = _below_for_hours(44, 53, 58).findings()[0]
+    assert finding["code"] == "flow_temperature_low"
+    assert finding["value"] == 9
+    assert finding["cause"] == "heat_not_arriving"
+    assert finding["source"] == 58
+    assert finding["source_component"] == "pe1"
+
+
+def test_flow_low_with_a_cool_source_is_the_source():
+    """Same installation with the curve too steep: set 56, flow 45, boiler hardly above the flow."""
+    assert _cause(_below_for_hours(45, 56, 47)) == ("source_too_cold", 47)
+
+
+@pytest.mark.parametrize(
+    "source, cause",
+    [
+        (50, "heat_not_arriving"),  # just delivers the set point
+        (49.5, None),  # cannot deliver it, but loses most on the way: both
+        (47, None),
+        (44.5, None),  # a bit below the middle between flow (40) and set point (50)
+        (43.5, "source_too_cold"),
+        (39.5, "source_too_cold"),  # a sensor may read a little below the flow
+        (38, None),  # clearly cooler than the flow: this is not what feeds the circuit
+        (3276.7, None),  # "not available" marker of the controller
+        (-5, None),
+    ],
+)
+def test_flow_low_cause_boundaries(source, cause):
+    assert _cause(_below_for_hours(40, 50, source))[0] == cause
+
+
+def test_flow_low_cause_is_left_open_without_a_source():
+    finding = _below_for_hours(40, 50, None).findings()[0]
+    assert (finding["cause"], finding["source"], finding["source_component"]) == (None, None, None)
+
+
+@pytest.mark.parametrize("readable_hours, cause", [(3, "heat_not_arriving"), (1, None)])
+def test_flow_low_cause_needs_the_source_for_half_of_the_time(readable_hours, cause):
+    """Of the last hours, which count most: three of five are enough, the last one alone is not."""
+    source = lambda now: 60 if now > (5 - readable_hours) * 3600 else None
+    assert _cause(_below_for_hours(40, 50, source))[0] == cause
+
+
+def test_flow_low_cause_is_the_mean_over_the_time_below():
+    """A boiler that cycles is cool in between; what counts is the average."""
+    cycling = lambda now: 70 if (now // 1800) % 2 else 44
+    cause, source = _cause(_below_for_hours(40, 50, cycling))
+    assert cause == "heat_not_arriving" and 55 <= source <= 59
+
+
+def test_flow_low_cause_follows_the_last_hours():
+    """Hot for five hours, then cold for ten: no blend of the two, the cold source counts."""
+    circuit = _below_for_hours(44, 53, lambda now: 58 if now <= 5 * 3600 else 45.5, hours=15)
+    assert _cause(circuit) == ("source_too_cold", 46)
+
+
+def test_flow_low_cause_weights_by_time():
+    """An hour of readings every minute must not outweigh four hours of readings every five."""
+    circuit = _below_for_hours(40, 50, 60, hours=1, step=60)
+    _below_for_hours(40, 50, 42, hours=4, start=3900, circuit=circuit)
+    cause, source = _cause(circuit)
+    assert cause == "source_too_cold" and source <= 44
+
+
+def test_flow_low_cause_caps_the_weight_of_a_reading_after_a_gap():
+    """One reading after three hours without any counts like five minutes, not like three hours."""
+    circuit = _below_for_hours(40, 50, 42, hours=2)
+    circuit.update(_hk(40, 50), 5 * 3600, ("pe1", 60))
+    cause, source = _cause(circuit)
+    assert cause == "source_too_cold" and source <= 45
+
+
+def test_flow_low_cause_ignores_the_reading_that_starts_the_time_below():
+    """What the source did before the flow fell below is not part of it."""
+    circuit = CircuitHealth()
+    circuit.update(_hk(50, 50), 0, ("pe1", 90))
+    circuit.update(_hk(40, 50), 300, ("pe1", 90))  # starts it: the five minutes before were fine
+    circuit.update(_hk(40, 50), 600, ("pe1", 42))
+    circuit.update(_hk(40, 50), 300 + 4 * 3600, ("pe1", 42))
+    assert _cause(circuit) == ("source_too_cold", 42)
+
+
+def test_flow_low_cause_fades_by_the_clock_also_with_rare_readings():
+    """One reading an hour: a day of a hot source is forgotten ten hours after it turned cold."""
+    circuit = _below_for_hours(44, 53, lambda now: 58 if now <= 24 * 3600 else 46, hours=34, step=3600)
+    cause, source = _cause(circuit)
+    assert cause == "source_too_cold" and source <= 47
+
+
+def test_flow_low_cause_starts_over_with_every_time_below():
+    circuit = _below_for_hours(40, 50, 60)
+    circuit.update(_hk(50, 50), 5 * 3600 + 300, ("pe1", 60))  # reached: over
+    _below_for_hours(40, 50, 42, start=6 * 3600, circuit=circuit)
+    assert _cause(circuit) == ("source_too_cold", 42)
+
+
+def test_flow_low_cause_survives_polling_gaps_and_a_clock_set_back():
+    """Two readings four hours apart are enough for the finding and for its cause."""
+    circuit = CircuitHealth()
+    circuit.update(_hk(30, 45), 0, ("pe1", 60))
+    circuit.update(_hk(30, 45), 4 * 3600, ("pe1", 60))
+    assert _cause(circuit) == ("heat_not_arriving", 60)
+    circuit.update(_hk(30, 45), 4 * 3600 - 600, ("pe1", 20))  # weighs nothing
+    circuit.update(_hk(30, 45), 4 * 3600, ("pe1", 60))
+    assert _cause(circuit) == ("heat_not_arriving", 60)
+
+
+def _temperature(value):
+    return {"val": value * 10, "factor": 0.1}
+
+
+def _diagnosis_below(components, language="en", actual=44, target=53):
+    diagnosis = Diagnosis(language=language)
+    changes = []
+    for now in range(0, 5 * 3600 + 1, 300):
+        changes += diagnosis.update({"hk1": _hk(actual, target), **components}, now, "2026-12-06T00:00:00")[1]
+    return diagnosis, changes
+
+
+@pytest.mark.parametrize(
+    "components, cause, source, component",
+    [
+        ({"pe1": {"L_temp_act": _temperature(58)}}, "heat_not_arriving", 58, "pe1"),
+        ({"wp1": {"L_temp_flow_is": _temperature(45)}}, "source_too_cold", 45, "wp1"),
+        # With a buffer the circuit draws from the buffer, not from the boiler charging it.
+        ({"pe1": {"L_temp_act": _temperature(75)}, "pu1": {"L_tpo_act": _temperature(46)}}, "source_too_cold", 46, "pu1"),
+        # ... also where the buffer cannot be read: the boiler does not stand in for it.
+        ({"pe1": {"L_temp_act": _temperature(75)}, "pu1": {"L_tpo_act": 460}}, None, None, None),
+        # Two sources and no telling which one feeds the circuit: no cause.
+        ({"pu1": {"L_tpo_act": _temperature(70)}, "pu2": {"L_tpo_act": _temperature(40)}}, None, None, None),
+        ({"pe1": {"L_temp_act": _temperature(70)}, "wp1": {"L_temp_flow_is": _temperature(30)}}, None, None, None),
+        # A second buffer that cannot be read is still a second buffer.
+        ({"pu1": {"L_tpo_act": _temperature(70)}, "pu2": {"L_tpo_act": 400}}, None, None, None),
+        # A heat pump can feed the circuit past the buffer.
+        ({"pu1": {"L_tpo_act": _temperature(46)}, "wp1": {"L_temp_flow_is": _temperature(50)}}, None, None, None),
+        ({"pe1": {"L_temp_act": 580}}, None, None, None),  # bare value: scale unknown
+        ({}, None, None, None),
+    ],
+)
+def test_flow_low_cause_in_the_diagnosis(components, cause, source, component):
+    diagnosis, _ = _diagnosis_below(components)
+    finding = next(f for f in diagnosis.findings() if f["code"] == "flow_temperature_low")
+    assert (finding["cause"], finding["source"], finding["source_component"]) == (cause, source, component)
+    assert finding["component"] == "hk1"
+
+
+@pytest.mark.parametrize(
+    "language, sensor, curve, sources",
+    [
+        ("en", "flow sensor", "heating curve", ["the boiler has 58", "the buffer only has 46", "the heat pump only has 46"]),
+        ("de", "Vorlauffühler", "Heizkurve", ["der Kessel 58", "der Puffer hat nur 46", "die Wärmepumpe hat nur 46"]),
+        ("fr", "sonde de départ", "courbe de chauffe", ["la chaudière est à 58", "le ballon tampon n'atteint que 46", "la pompe à chaleur n'atteint que 46"]),
+    ],
+)
+def test_flow_low_message_names_the_source_and_what_to_check(language, sensor, curve, sources):
+    def message(components):
+        return _diagnosis_below(components, language)[0].findings()[0]["message"]
+
+    plain = message({})
+    lost = message({"pe1": {"L_temp_act": _temperature(58)}})
+    buffer = message({"pu1": {"L_tpo_act": _temperature(46)}})
+    heat_pump = message({"wp1": {"L_temp_flow_is": _temperature(46)}})
+    assert sensor in plain and sensor in lost and sensor not in buffer
+    assert curve in buffer and curve in heat_pump
+    for text, source in zip((lost, buffer, heat_pump), sources):
+        assert f"{source} °C" in text
+    everything = plain + lost + buffer + heat_pump
+    assert "{" not in everything and "None" not in everything
+
+
+def test_flow_low_event_carries_the_cause_and_keeps_its_code():
+    """Automations filter on the code: it stays, the cause comes along."""
+    _, changes = _diagnosis_below({"pe1": {"L_temp_act": _temperature(58)}})
+    assert len(changes) == 1
+    change = changes[0]
+    assert (change["code"], change["component"], change["active"]) == ("flow_temperature_low", "hk1", True)
+    assert (change["cause"], change["source"], change["source_component"]) == ("heat_not_arriving", 58, "pe1")
+    assert "the boiler has 58 °C" in change["message"]
+    notification = notification_for(change, "Pellematic", "en", "abc")
+    assert notification[0].endswith("_hk1_flow_temperature_low") and "58 °C" in notification[2]
 
 
 def test_outside_sensor_in_the_sun():

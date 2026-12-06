@@ -5,7 +5,7 @@ a fouled heat exchanger shows up as a flue-gas fan spinning ever harder for the
 same output (one installation: ~41 % → 97.5 % at full load over five weeks
 before it stopped with "Störung"). Other problems never raise a fault at all:
 a boiler that starts 20 times a day, an outside sensor in the morning sun, a
-mixer that never reaches its flow temperature.
+circuit that never reaches its flow temperature.
 
 Every check runs on values the API already delivers and only where they exist.
 The findings are combined into one status, published as entities and fired as
@@ -17,6 +17,14 @@ events. Reference values:
   (heizungsforum.de, Paradigma).
 * Maintenance: Ökofen asks for a cleaning after 1800 full-load hours, at least
   once a year (operating manual).
+* Flow below its set point: the temperature of the source tells where to look.
+  One installation (boiler without buffer, mixed circuit, discussion #207): set
+  point 50-56 °C, flow 42-46 °C all day, the boiler 5-10 K above the set point
+  and the mixer wide open. The flow sensor sat on a multilayer (plastic) pipe and
+  read 10-16 K too low; moved to a brass fitting the flow met its set point. With
+  the source at or above the set point the heat is lost on the way (mixer, pump,
+  air, sensor); with the source nearer to the flow than to the set point it falls
+  short itself; in between both lose their part and no cause is named.
 * Heat pump (experimental): 90 % of the Fraunhofer field test stayed below ~15
   compressor starts a day; runs shorter than ~6-10 min cost efficiency (BWP).
 * Heating curve (experimental, figures only, no finding): the controller sets
@@ -125,6 +133,10 @@ MAINTENANCE_DAYS = 365
 FLOW_DEFICIT_K = 5
 FLOW_DEFICIT_SECONDS = 4 * 3600
 FLOW_MIN_SET = 20
+# What the source did over about the last FLOW_DEFICIT_SECONDS below tells the cause.
+FLOW_CAUSE_BAND_K = 1  # source this far below the middle between flow and set point: it falls short
+FLOW_CAUSE_MIN_SHARE = 0.5  # of the time below with a readable source
+FLOW_SOURCE_RANGE = (0, 110)  # °C; outside, the reading is no water temperature
 
 # Heating curve (experimental): read back from the set points, per circuit
 CURVE_MIN_ROOM_SET = 15  # below, the set point follows frost protection, not the curve
@@ -221,6 +233,9 @@ IGNITION_FAILURES = "ignition_failures"
 IGNITION_SLOW = "ignition_slow"
 SHORT_CYCLING = "short_cycling"
 FLOW_TEMPERATURE_LOW = "flow_temperature_low"
+# Where a flow below its set point comes from, as `cause` of that finding.
+FLOW_CAUSE_ON_THE_WAY = "heat_not_arriving"
+FLOW_CAUSE_SOURCE = "source_too_cold"
 OUTSIDE_SENSOR_SUN = "outside_sensor_sun"
 HEAT_PUMP_SHORT_CYCLING = "heat_pump_short_cycling"
 NO_MESSAGES = "no_messages"  # text of the last-message sensor before the first one
@@ -244,7 +259,7 @@ MESSAGES = {
         IGNITION_FAILURES: "{value} failed ignitions in 7 days - check igniter, pellet feed and ash",
         IGNITION_SLOW: "Ignition takes {value} min, much longer than usual - check igniter and burner plate",
         SHORT_CYCLING: "Short cycling ({value}) - check buffer hysteresis, minimum runtime and heating curve",
-        FLOW_TEMPERATURE_LOW: "Flow temperature {value} K below set point for hours - check mixer, pump and boiler",
+        FLOW_TEMPERATURE_LOW: "Flow temperature {value} K below set point for hours - check mixer, pump, boiler and the flow sensor",
         OUTSIDE_SENSOR_SUN: "Outside sensor implausible on {value} days (sun?) - shade it or move it to the north side",
         HEAT_PUMP_SHORT_CYCLING: "Compressor cycling ({value}) - check flow rate, buffer and heating curve (experimental)",
         NO_MESSAGES: "No messages",
@@ -258,7 +273,7 @@ MESSAGES = {
         IGNITION_FAILURES: "{value} Fehlzündungen in 7 Tagen - Zünder, Pelletzufuhr und Asche prüfen",
         IGNITION_SLOW: "Zündung dauert {value} min, deutlich länger als üblich - Zünder und Brennerteller prüfen",
         SHORT_CYCLING: "Kessel taktet ({value}) - Puffer-Hysterese, Mindestlaufzeit und Heizkurve prüfen",
-        FLOW_TEMPERATURE_LOW: "Vorlauf seit Stunden {value} K unter Soll - Mischer, Pumpe und Kessel prüfen",
+        FLOW_TEMPERATURE_LOW: "Vorlauf seit Stunden {value} K unter Soll - Mischer, Pumpe, Kessel und Vorlauffühler prüfen",
         OUTSIDE_SENSOR_SUN: "Außenfühler an {value} Tagen unplausibel (Sonne?) - beschatten oder an die Nordseite versetzen",
         HEAT_PUMP_SHORT_CYCLING: "Verdichter taktet ({value}) - Durchfluss, Puffer und Heizkurve prüfen (experimentell)",
         NO_MESSAGES: "Keine Meldungen",
@@ -272,11 +287,33 @@ MESSAGES = {
         IGNITION_FAILURES: "{value} allumages ratés en 7 jours - vérifier l'allumeur, l'alimentation et les cendres",
         IGNITION_SLOW: "L'allumage dure {value} min, bien plus que d'habitude - vérifier l'allumeur et le brûleur",
         SHORT_CYCLING: "Cycles courts ({value}) - vérifier l'hystérésis du ballon, la durée minimale et la courbe de chauffe",
-        FLOW_TEMPERATURE_LOW: "Départ {value} K sous la consigne depuis des heures - vérifier vanne, circulateur et chaudière",
+        FLOW_TEMPERATURE_LOW: "Départ {value} K sous la consigne depuis des heures - vérifier vanne, circulateur, chaudière et sonde de départ",
         OUTSIDE_SENSOR_SUN: "Sonde extérieure incohérente {value} jours (soleil ?) - l'ombrager ou la déplacer au nord",
         HEAT_PUMP_SHORT_CYCLING: "Cycles courts du compresseur ({value}) - vérifier débit, ballon et courbe (expérimental)",
         NO_MESSAGES: "Aucun message",
     },
+}
+
+# The same finding where the temperature of the source tells where to look, by `cause`.
+FLOW_CAUSE_MESSAGES = {
+    "en": {
+        FLOW_CAUSE_ON_THE_WAY: "Flow temperature {value} K below set point for hours although {origin} has {source} °C - check mixer, pump (air?) and whether the flow sensor reads too low",
+        FLOW_CAUSE_SOURCE: "Flow temperature {value} K below set point for hours, {origin} only has {source} °C - check there, or the heating curve asks for too much",
+    },
+    "de": {
+        FLOW_CAUSE_ON_THE_WAY: "Vorlauf seit Stunden {value} K unter Soll, obwohl {origin} {source} °C hat - Mischer und Pumpe (Luft?) prüfen und ob der Vorlauffühler zu niedrig misst",
+        FLOW_CAUSE_SOURCE: "Vorlauf seit Stunden {value} K unter Soll, {origin} hat nur {source} °C - dort nachsehen, oder die Heizkurve verlangt zu viel",
+    },
+    "fr": {
+        FLOW_CAUSE_ON_THE_WAY: "Départ {value} K sous la consigne depuis des heures alors que {origin} est à {source} °C - vérifier vanne, circulateur (air ?) et si la sonde de départ mesure trop bas",
+        FLOW_CAUSE_SOURCE: "Départ {value} K sous la consigne depuis des heures, {origin} n'atteint que {source} °C - vérifier de ce côté, ou la courbe de chauffe demande trop",
+    },
+}
+# The source in those texts, by the prefix of its component.
+SOURCE_NAMES = {
+    "en": {"pe": "the boiler", "pu": "the buffer", "wp": "the heat pump"},
+    "de": {"pe": "der Kessel", "pu": "der Puffer", "wp": "die Wärmepumpe"},
+    "fr": {"pe": "la chaudière", "pu": "le ballon tampon", "wp": "la pompe à chaleur"},
 }
 
 # Titles of the persistent notifications, one short label per finding code.
@@ -822,14 +859,30 @@ class HeaterHealth:
 
 
 class CircuitHealth:
-    """Heating circuit (`hk1`, ...): flow temperature that never gets there."""
+    """Heating circuit (`hk1`, ...): flow temperature that never gets there.
+
+    While the flow is below its set point the temperature of the source is
+    averaged along, to tell heat that is lost on the way from heat that is
+    not there (see the reference values at the top).
+    """
 
     def __init__(self) -> None:
         self.below_since: Optional[float] = None
         self.deficit: Optional[float] = None
         self._now = 0.0
+        # Fading with FLOW_DEFICIT_SECONDS, so the cause follows the last hours (a source
+        # that changes for good is named after some eight hours, with no cause in between):
+        # time below (samples capped like everywhere), the part of it with a readable
+        # source, and over that part the sums of source, flow and set point.
+        self._seconds = 0.0
+        self._known = 0.0
+        self._sums = [0.0, 0.0, 0.0]
+        self._source_name: Optional[str] = None
 
-    def update(self, hk: dict, now: float) -> None:
+    def update(self, hk: dict, now: float, source: Optional[tuple[str, float]] = None) -> None:
+        """`source`: component and temperature of what feeds the circuit, where that is certain."""
+        elapsed = max(now - self._now, 0.0)
+        step = min(elapsed, MAX_SAMPLE_SECONDS)
         self._now = now
         # Firmware without metadata sends tenths of a degree: 5 K would be 0.5 K there.
         scalable = _has_metadata(hk.get("L_flowtemp_act")) and _has_metadata(hk.get("L_flowtemp_set"))
@@ -844,15 +897,44 @@ class CircuitHealth:
             and actual < target - FLOW_DEFICIT_K
         ):
             if self.below_since is None:
+                # The time before this reading was not spent below: it starts counting here.
                 self.below_since = now
+                self._seconds = self._known = 0.0
+                self._sums = [0.0, 0.0, 0.0]
+            else:
+                keep = math.exp(-elapsed / FLOW_DEFICIT_SECONDS)  # by the clock, also across a gap
+                self._seconds = self._seconds * keep + step
+                self._known *= keep
+                self._sums = [value * keep for value in self._sums]
+                if source is not None and FLOW_SOURCE_RANGE[0] < source[1] < FLOW_SOURCE_RANGE[1]:
+                    self._source_name = source[0]
+                    self._known += step
+                    for index, value in enumerate((source[1], actual, target)):
+                        self._sums[index] += step * value
             self.deficit = round(target - actual, 1)
         else:
             self.below_since = None
             self.deficit = None
 
+    def _cause(self) -> dict:
+        """Cause, temperature and component of the source, where the source tells."""
+        unknown = {"cause": None, "source": None, "source_component": None}
+        if self._known <= 0 or self._known < FLOW_CAUSE_MIN_SHARE * self._seconds:
+            return unknown
+        source, actual, target = (value / self._known for value in self._sums)
+        if source >= target:
+            cause = FLOW_CAUSE_ON_THE_WAY
+        elif actual - FLOW_CAUSE_BAND_K <= source < (actual + target) / 2 - FLOW_CAUSE_BAND_K:
+            cause = FLOW_CAUSE_SOURCE
+        else:
+            # Between the two both lose their part; and a "source" cooler than the
+            # flow is not what feeds this circuit.
+            return unknown
+        return {"cause": cause, "source": round(source), "source_component": self._source_name}
+
     def findings(self) -> list[dict]:
         if self.below_since is not None and self._now - self.below_since >= FLOW_DEFICIT_SECONDS:
-            return [_finding(FLOW_TEMPERATURE_LOW, STATUS_WARNING, self.deficit)]
+            return [_finding(FLOW_TEMPERATURE_LOW, STATUS_WARNING, self.deficit, **self._cause())]
         return []
 
 
@@ -869,33 +951,50 @@ def has_curve_inputs(hk: Any, system: Any) -> bool:
     )
 
 
-def source_temperature(data: dict) -> Optional[float]:
-    """Temperature available to the heating circuits, on the safe (cool) side.
+def _source_readings(data: dict) -> list[tuple[str, Optional[float]]]:
+    """Component and reading of everything that can feed the circuits, None where unreadable.
 
     The API does not say which source feeds which circuit. With buffers the
     circuits draw from a buffer, and the boiler charging it is hotter than what
-    reaches them - so only buffers count, and of several the coolest: if even
-    that one is hot, the real source is too. Without a buffer the generators
-    feed the circuits directly.
+    reaches them - so only buffers count. Without a buffer the generators feed
+    the circuits directly.
     """
 
-    def readings(prefix: str, key: str) -> tuple[bool, list[float]]:
-        present, values = False, []
-        for name, component in data.items():
-            if not isinstance(component, dict) or not re.fullmatch(rf"{prefix}\d+", name):
-                continue
-            present = True
-            if _has_metadata(component.get(key)):
-                value = _number(component[key])
-                if value is not None:
-                    values.append(value)
-        return present, values
+    def readings(prefix: str, key: str) -> list[tuple[str, Optional[float]]]:
+        return [
+            (name, _number(component[key]) if _has_metadata(component.get(key)) else None)
+            for name, component in data.items()
+            if isinstance(component, dict) and re.fullmatch(rf"{prefix}\d+", name)
+        ]
 
-    has_buffer, buffers = readings("pu", "L_tpo_act")
-    if has_buffer:
-        return min(buffers) if buffers else None
-    generators = readings("pe", "L_temp_act")[1] + readings("wp", "L_temp_flow_is")[1]
-    return min(generators) if generators else None
+    return readings("pu", "L_tpo_act") or readings("pe", "L_temp_act") + readings("wp", "L_temp_flow_is")
+
+
+def source_temperature(data: dict) -> Optional[float]:
+    """Temperature available to the heating circuits, on the safe (cool) side.
+
+    Of several sources the coolest: if even that one is hot, the real source is too.
+    """
+    values = [value for _, value in _source_readings(data) if value is not None]
+    return min(values) if values else None
+
+
+def sole_source(data: dict) -> Optional[tuple[str, float]]:
+    """Component and temperature of the source, where it is the circuits' for sure.
+
+    That is one buffer, or without a buffer one generator. A heat pump next to a
+    buffer can feed the circuits past it (one installation: flow 35.7 °C with
+    the buffer at 33.2 °C and the heat pump at 40.5 °C), so that is left open too.
+    """
+    readings = _source_readings(data)
+    if len(readings) != 1 or readings[0][1] is None:
+        return None
+    name = readings[0][0]
+    if name.startswith("pu") and any(
+        re.fullmatch(r"wp\d+", key) and isinstance(component, dict) for key, component in data.items()
+    ):
+        return None
+    return name, readings[0][1]
 
 
 def _line(points: list[tuple[float, float, float]]) -> tuple[float, float]:
@@ -1587,6 +1686,7 @@ class Diagnosis:
         system = data.get("system")
         ambient = _number(system.get("L_ambient")) if isinstance(system, dict) else None
         source = source_temperature(data)
+        feeding = sole_source(data)
         for name, values in data.items():
             if not isinstance(values, dict):
                 continue
@@ -1594,7 +1694,7 @@ class Diagnosis:
                 self.heater(name).update(values, now)
                 self._state_texts[name] = " ".join(str(get_api_value(values.get("L_statetext")) or "").split())
             elif re.fullmatch(r"hk\d+", name):
-                self.circuits.setdefault(name, CircuitHealth()).update(values, now)
+                self.circuits.setdefault(name, CircuitHealth()).update(values, now, feeding)
                 if has_curve_inputs(values, system):
                     self.curve(name).update(values, ambient, source, now)
             elif re.fullmatch(r"wp\d+", name):
@@ -1616,9 +1716,11 @@ class Diagnosis:
             found += [dict(f, component=name) for f in pump.findings()]
         if self.has_ambient:
             found += [dict(f, component="system") for f in self.ambient.findings()]
-        texts = MESSAGES[self.language]
+        texts, causes = MESSAGES[self.language], FLOW_CAUSE_MESSAGES[self.language]
         for f in found:
-            f["message"] = texts[f["code"]].format(value=f["value"])
+            origin = SOURCE_NAMES[self.language].get((f.get("source_component") or "")[:2])
+            text = causes.get(f.get("cause")) if f["code"] == FLOW_TEMPERATURE_LOW and origin else None
+            f["message"] = (text or texts[f["code"]]).format(value=f["value"], source=f.get("source"), origin=origin)
         found.sort(key=lambda f: STATUS_OPTIONS.index(f["status"]), reverse=True)
         return found
 
