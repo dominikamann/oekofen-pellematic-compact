@@ -22,9 +22,9 @@ hardware.
 
 > This is a community project. It uses the JSON interface Ökofen provides, but it is not developed or supported by Ökofen.
 
-![grafik](https://github.com/user-attachments/assets/2800924e-7eef-47db-b73c-383a5b483a47)
+![Dashboard built with this integration](docs/images/dashboard-overview.png)
 
-![grafik](https://github.com/user-attachments/assets/eba66675-940d-4799-b475-afbf0e70f34d)
+<sub>A dashboard built only from this integration's entities, see [Dashboard example](#-dashboard-example).</sub>
 
 ## Contents
 
@@ -286,9 +286,9 @@ A ready-made dashboard view that puts the integration's values and diagnostics t
 status at a glance, pellet store with its range, the heating curve the integration learned from
 your data, a flow check and the history. It only needs button-card and apexcharts-card from HACS.
 
-![Dashboard overview](docs/images/dashboard-overview.png)
-
 ![Heating circuit analysis and diagnostics](docs/images/dashboard-analysis.png)
+
+![History](docs/images/dashboard-history.png)
 
 Setup, the full YAML and a phone view: **[docs/dashboard.md](docs/dashboard.md)**
 
