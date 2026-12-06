@@ -280,6 +280,7 @@ SOLAR_SEASON_MONTHS = range(3, 11)  # March to October
 SOLAR_MAX_SAMPLE_SECONDS = 3600  # readings up to this far apart count as watched time
 SOLAR_RESTART_GAP_SECONDS = DAY  # unwatched for longer: the pump may well have run, start over
 SOLAR_STAGNATION_C = 90  # collector this hot with the pump off: the store is full, not a fault
+SOLAR_STAGNATION_HOLD_SECONDS = DAY  # after that, idle time is not counted for this long (the night that follows)
 
 HISTORY_SIZE = 50
 SEEN_KEYS_SIZE = 200
@@ -488,6 +489,7 @@ for _language in MESSAGES:
 LOG_FETCH_AFTER_MINUTES = 10  # past midnight, so the boiler has closed the day
 LOG_MAX_ATTEMPTS = 3  # a day
 LOG_RETRY_SECONDS = 900
+LOG_OLD_DAY_RETRY_SECONDS = 2 * 3600  # the boiler handed out an older day: its clock is behind
 LOG_RELOAD_DELAY_SECONDS = 10  # after the first log; lets the Touch's waiting time pass
 
 _MESSAGE_RE = re.compile(
@@ -1955,6 +1957,7 @@ class SolarHealth:
         self.idle_seconds: float = stored.get("idle_seconds", 0.0)
         # Persisted, so the time Home Assistant was down is seen as the gap it is.
         self._last_update: Optional[float] = stored.get("last_update")
+        self._stagnated: Optional[float] = None  # last reading with a stagnating collector
 
     def as_dict(self) -> dict:
         return {"idle_seconds": self.idle_seconds, "last_update": self._last_update}
@@ -1991,8 +1994,10 @@ class SolarHealth:
         if pump > 0:
             self.idle_seconds = 0.0
             return
-        if previous is None or collector >= SOLAR_STAGNATION_C:
-            return  # stagnation: a full store keeps the pump off, that time is not counted
+        if collector >= SOLAR_STAGNATION_C:
+            self._stagnated = now
+        if previous is None or 0 <= now - (self._stagnated or -DAY * 2) < SOLAR_STAGNATION_HOLD_SECONDS:
+            return  # stagnation: a full store keeps the pump off, that day is not counted
         gap = now - previous
         if not 0 <= gap <= SOLAR_RESTART_GAP_SECONDS:
             self.idle_seconds = 0.0
@@ -2099,8 +2104,12 @@ class Diagnosis:
         self.daily_logs = {n: DailyLogHealth(d) for n, d in stored.get("daily_logs", {}).items()}
         self._announced: set[str] = set(stored.get("announced", []))
 
-    def add_daily_log(self, text: Any) -> bool:
-        """Take in the boiler's log of a day; False if the text is no such log."""
+    def add_daily_log(self, text: Any, today: Optional[str] = None) -> bool:
+        """Take in the boiler's log of a day; False if the text is no such log.
+
+        A log dated after `today` (ISO date) is not taken: the clock of the
+        Touch is ahead, and a day from the future would hide every real one.
+        """
         parsed = daily_log.parse(text)
         if parsed is None:
             return False
@@ -2108,7 +2117,7 @@ class Diagnosis:
         found = False
         for name in daily_log.boilers(columns):
             summary = daily_log.summarize(columns, rows, name)
-            if summary is not None:
+            if summary is not None and (today is None or summary["date"] <= today):
                 self.daily_logs.setdefault(name, DailyLogHealth()).add(summary)
                 found = True
         return found
@@ -2292,6 +2301,8 @@ class DiagnosisMonitor:
         self._log_attempt_day: Optional[str] = None
         self._log_attempts = 0
         self._log_last_attempt = 0.0
+        self._log_retry_seconds = LOG_RETRY_SECONDS
+        self._log_old_days = 0  # answers of today that were an older day
         self._log_task = None
 
     async def async_start(self) -> None:
@@ -2364,14 +2375,19 @@ class DiagnosisMonitor:
         today = local_now.date()
         if self._log_attempt_day != today.isoformat():
             self._log_attempt_day, self._log_attempts = today.isoformat(), 0
+            self._log_retry_seconds, self._log_old_days = LOG_RETRY_SECONDS, 0
         yesterday = (today - timedelta(days=1)).isoformat()
-        have = [log.latest["date"] for log in self.diagnosis.daily_logs.values() if log.latest]
+        have = [
+            log.latest["date"]
+            for log in self.diagnosis.daily_logs.values()
+            if log.latest and log.latest["date"] <= today.isoformat()
+        ]
         if (
             self._log_done_day == today.isoformat()
             or (have and max(have) >= yesterday)  # one file holds every boiler
             or local_now.hour * 60 + local_now.minute < LOG_FETCH_AFTER_MINUTES
             or self._log_attempts >= LOG_MAX_ATTEMPTS
-            or time.monotonic() - self._log_last_attempt < LOG_RETRY_SECONDS and self._log_attempts
+            or time.monotonic() - self._log_last_attempt < self._log_retry_seconds and self._log_attempts
         ):
             return
         self._log_attempts += 1
@@ -2391,17 +2407,25 @@ class DiagnosisMonitor:
             self._log_unsupported = True
             return
         first = not self.diagnosis.daily_logs
-        if not self.diagnosis.add_daily_log(text):
-            # An answer, but no log this version can read: asking again today will not change it.
+        try:
+            understood = self.diagnosis.add_daily_log(text, today)
+        except Exception:  # noqa: BLE001 - a log this version cannot digest must not end the task with a traceback
+            _LOGGER.debug("Ökofen %s: daily log could not be read", self._hub_name, exc_info=True)
+            understood = False
+        if not understood:
+            # An answer, but no log this version can use: asking again today will not change it.
             _LOGGER.debug("Ökofen %s: daily log not understood", self._hub_name)
             self._log_done_day = today
             return
         yesterday = (datetime.fromisoformat(today).date() - timedelta(days=1)).isoformat()
         newest = max(log.latest["date"] for log in self.diagnosis.daily_logs.values() if log.latest)
-        if newest >= yesterday:
+        if newest >= yesterday or self._log_old_days:
             self._log_done_day = today
-        # else: the boiler's clock is behind and it handed out an older day;
-        # the next attempts of today ask again.
+        else:
+            # The boiler's clock is behind and it handed out an older day: ask
+            # once more in two hours, then leave it for today.
+            self._log_old_days += 1
+            self._log_retry_seconds = LOG_OLD_DAY_RETRY_SECONDS
         self._save_soon()
         self._hub.async_notify_listeners()
         if first:

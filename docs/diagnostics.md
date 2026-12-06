@@ -209,7 +209,7 @@ actions:
 ```
 
 The bit tables come from Ökofen's "HomeAutomation Interface V2.08" (2016) and were checked against
-real responses. Only 19 of the 77 bits have been seen set on a real installation so far (`above_heating_limit` is
+real responses. Only 21 of the 77 bits have been seen set on a real installation so far (`above_heating_limit` is
 one of them); for the others the German and French texts are translations of the English list, not
 the wording of the Touch, and bits
 Ökofen added later are not decoded: a state can therefore have more parts in `L_statetext` than

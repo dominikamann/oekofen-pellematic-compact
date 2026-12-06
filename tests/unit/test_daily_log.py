@@ -30,6 +30,7 @@ from custom_components.oekofen_pellematic_compact.daily_log import (
 )
 from custom_components.oekofen_pellematic_compact.diagnosis import (
     LOG_MAX_ATTEMPTS,
+    LOG_OLD_DAY_RETRY_SECONDS,
     LOG_RELOAD_DELAY_SECONDS,
     MESSAGES,
     NOTIFICATION_TITLES,
@@ -164,9 +165,14 @@ def test_lines_of_the_neighbouring_day_are_left_out():
     assert summarize(*parse(REAL), "pe1")["minutes"] == 1437
 
 
-@pytest.mark.parametrize("day", ["05.12.2026", "2026-12-05", "05/12/2026"])
+@pytest.mark.parametrize("day", ["05.12.2026", "2026-12-05"])
 def test_date_formats(day):
     assert summarize(*parse(_log([99] * 20, day=day)), "pe1")["date"] == "2026-12-05"
+
+
+def test_a_date_with_slashes_is_not_guessed():
+    """01/02/2027 is the first of February or the second of January."""
+    assert parse(_log([99] * 20, day="01/02/2027")) is None
 
 
 def test_an_ignition_cut_off_by_midnight_counts_but_has_no_length():
@@ -363,6 +369,16 @@ def test_ash_rate_without_an_emptying_and_with_too_little_to_tell():
     assert _ash_days(2.0, 1.8).ash_per_day is None
 
 
+def test_a_day_older_than_all_that_are_kept_is_dropped_without_an_error():
+    """The clock of the Touch was set back by weeks."""
+    health = DailyLogHealth()
+    for d in range(10, 10 + KEEP_DAYS):
+        health.add(summarize(*parse(_day(day=f"{d:02d}.11.2026")), "pe1"))
+    health.add(summarize(*parse(_day(day="01.10.2026")), "pe1"))
+
+    assert len(health.days) == KEEP_DAYS and health.days[0]["date"] == "2026-11-10"
+
+
 def test_stored_garbage_does_not_raise():
     health = DailyLogHealth({"days": [{"date": None}, {"date": "x", "suctions": 0}, {}]})
     health.set_today(date(2026, 12, 6))
@@ -467,19 +483,58 @@ def test_the_first_log_reloads_the_entry_so_its_entities_appear():
     hass.loop.call_later.assert_called_once()
 
 
-def test_a_boiler_whose_clock_is_behind_is_asked_again():
+def test_a_boiler_whose_clock_is_behind_is_asked_once_more_two_hours_later():
     """At ten past midnight it still hands out the day before yesterday."""
     monitor, hub, hass, tick = _monitor(_day(day="04.12.2026"))
 
     tick("2026-12-06T00:10:00")
     assert monitor._log_done_day is None
+    monitor._log_last_attempt -= LOG_OLD_DAY_RETRY_SECONDS - 60
+    tick("2026-12-06T02:09:00")
+    assert hub.fetch_daily_log.await_count == 1  # not yet
 
     hub.fetch_daily_log.return_value = _day()
-    monitor._log_last_attempt -= 3600
-    tick("2026-12-06T01:10:00")
-    tick("2026-12-06T02:10:00")
+    monitor._log_last_attempt -= 120
+    tick("2026-12-06T02:11:00")
+    tick("2026-12-06T05:00:00")
     assert hub.fetch_daily_log.await_count == 2
     assert monitor.diagnosis.daily_logs["pe1"].latest["date"] == "2026-12-05"
+
+
+def test_a_boiler_that_keeps_handing_out_an_old_day_costs_two_requests_a_day():
+    monitor, hub, hass, tick = _monitor(_day(day="04.12.2026"))
+
+    for hour in range(1, 24):
+        monitor._log_last_attempt -= 7200
+        tick(f"2026-12-06T{hour:02d}:00:00")
+    assert hub.fetch_daily_log.await_count == 2
+
+    monitor._log_last_attempt -= 7200
+    tick("2026-12-07T01:00:00")
+    assert hub.fetch_daily_log.await_count == 3  # a new day, a new try
+
+
+def test_a_log_from_the_future_is_not_taken():
+    """The clock of the Touch is ahead: its day would hide every real one."""
+    monitor, hub, hass, tick = _monitor(_day(day="20.12.2026"))
+
+    tick("2026-12-06T08:00:00")
+    assert monitor.diagnosis.daily_logs == {}
+    hass.loop.call_later.assert_not_called()
+
+    held = Diagnosis({}, "en")
+    held.add_daily_log(_day(day="20.12.2026"))  # stored by an earlier version
+    monitor, hub, hass, tick = _monitor(_day(), stored=held.as_dict())
+    tick("2026-12-06T08:00:00")
+    assert hub.fetch_daily_log.await_count == 1
+
+
+def test_a_log_that_cannot_be_digested_does_not_end_in_a_traceback():
+    monitor, hub, hass, tick = _monitor(_day())
+    monitor.diagnosis.add_daily_log = MagicMock(side_effect=ValueError("boom"))
+
+    tick("2026-12-06T08:00:00")
+    assert monitor._log_done_day == "2026-12-06"
 
 
 def test_one_file_holds_every_boiler_so_a_boiler_that_is_gone_does_not_cause_requests():
