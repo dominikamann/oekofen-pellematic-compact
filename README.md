@@ -1,4 +1,4 @@
-# Ökofen Pellematic Integration for Home Assistant
+# Ökofen Pellematic & GreenFOX Integration for Home Assistant
 
 [![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5.svg?style=flat-square)](https://github.com/hacs/integration)
 [![GitHub release](https://img.shields.io/github/v/release/dominikamann/oekofen-pellematic-compact?style=flat-square)](https://github.com/dominikamann/oekofen-pellematic-compact/releases)
@@ -9,9 +9,9 @@
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=flat-square)](LICENSE)
 [![Sponsor](https://img.shields.io/badge/support-me-ff5e5b?style=flat-square&logo=ko-fi)](https://github.com/sponsors/dominikamann)
 
-A community integration that brings your **Ökofen Pellematic** pellet heater (and Ökofen heat
-pumps) into **Home Assistant** - through Ökofen's official local JSON interface. No cloud, no extra
-hardware.
+A community integration that brings your **Ökofen** heating into **Home Assistant**: the
+**Pellematic** pellet boilers, the **GreenFOX** heat pump and hybrid systems of both - through
+Ökofen's official local JSON interface. No cloud, no extra hardware.
 
 - 🚀 **Automatic entity discovery** - every value your heater reports becomes an entity: boiler, heating circuits, hot water, buffer, solar, heat pump, Smart PV
 - 🎛️ **Control** - operating modes, set points and heating circuits as selects, numbers and climate entities
@@ -28,6 +28,7 @@ hardware.
 
 ## Contents
 
+- [Supported systems](#supported-systems)
 - [Installation](#installation)
 - [Enable the JSON interface](#enable-the-json-interface)
 - [Configuration](#configuration)
@@ -38,6 +39,23 @@ hardware.
 - [Changing the URL or password](#changing-the-url-or-password)
 - [Tips: derived sensors](#tips-derived-sensors)
 - [Support and contributing](#support-and-contributing)
+
+## Supported systems
+
+Everything that is run by a **Pelletronic Touch** controller with the JSON interface. The
+integration does not know models: it creates entities for whatever your controller reports.
+
+| System | Status |
+|---|---|
+| **Pellet boilers** - the Pellematic family with the Touch, such as Compact, Condens and Smart XS | Entities, control and diagnostics. Tested against real responses from many installations; the diagnostics also against three winters of one installation's history |
+| **GreenFOX heat pump**, alone or as a hybrid with a pellet boiler | All values the controller reports become entities, down to the refrigerant circuit. Tested against real responses from a handful of installations; the heat pump diagnostics are still experimental |
+| **Heating circuits, hot water, buffer, circulation** | Entities, control and diagnostics |
+| **Solar thermal, Smart PV, Stirling** | Entities |
+| **Firmware** | Current Touch firmware (V4) and older versions that report bare values without metadata, detected automatically |
+
+Your system is missing or looks wrong? An anonymized `/all?` response
+([#150](https://github.com/dominikamann/oekofen-pellematic-compact/discussions/150)) is the
+fastest way to get it supported, heat pumps most of all.
 
 ## Installation
 
@@ -63,7 +81,7 @@ and **activate the JSON interface**. Note the URL it shows - `http://<ip>:<port>
 
 ## Configuration
 
-**Settings → Devices & services → Add integration → Ökofen Pellematic Compact**, then enter the
+**Settings → Devices & services → Add integration → Ökofen Pellematic & GreenFOX**, then enter the
 JSON interface URL. Character set, API variant and connected components (heating circuits, hot
 water, buffer, solar, heat pump, ...) are detected automatically. Entities appear within about a
 minute.
@@ -147,7 +165,7 @@ formula for m³ of natural gas: **[docs/derived-sensors.md](docs/derived-sensors
 - **License:** [Apache 2.0](LICENSE)
 
 This is an unofficial community project. It is not affiliated with, endorsed by or supported by ÖkoFEN.
-ÖkoFEN, Pellematic and Pellematic Compact are trademarks of their respective owners and are used here
+ÖkoFEN, Pellematic, Pellematic Compact and GreenFOX are trademarks of their respective owners and are used here
 only to describe which heaters the integration works with.
 
 ---

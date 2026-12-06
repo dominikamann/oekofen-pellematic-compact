@@ -66,7 +66,7 @@ If you prefer to manually migrate or customize entity IDs:
 ### Option 1: Via UI (Recommended)
 
 1. Go to **Settings** → **Devices & Services**
-2. Find your **Ökofen Pellematic Compact** integration
+2. Find your **Ökofen Pellematic & GreenFOX** integration (called **Ökofen Pellematic Compact** before v4.7)
 3. Click on the device
 4. Click on any entity you want to rename
 5. Click the **gear icon** (⚙️) in the top right

@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Connecter votre chaudière Ökofen Pellematic",
+        "title": "Connecter votre chauffage Ökofen",
         "description": "Entrez l'URL de l'API JSON (ex: {example_url}). Le système découvrira automatiquement votre configuration.\n\n{charset_warning}",
         "data": {
           "host": "URL de l'API JSON (mot de passe inclus)",
@@ -12,7 +12,7 @@
         }
       },
       "reconfigure": {
-        "title": "Reconfigurer Ökofen Pellematic",
+        "title": "Reconfigurer le chauffage Ökofen",
         "description": "Mettez à jour les paramètres d'intégration. Le nombre de composants est détecté automatiquement, vous n'avez qu'à configurer les paramètres de connexion.\n\nSi vous voyez des caractères corrompus (ü→Ã¼, ö→Ã¶) dans les noms d'entités, essayez de changer le jeu de caractères.\n\n⚠️ Après l'enregistrement, l'intégration sera rechargée et toutes les entités seront indisponibles pendant 1-2 minutes lors de la reconnexion à l'API.\n\n{charset_warning}",
         "data": {
           "host": "URL de l'API JSON (mot de passe inclus)",
