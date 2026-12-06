@@ -136,7 +136,7 @@ FLOW_MIN_SET = 20
 # What the source did over about the last FLOW_DEFICIT_SECONDS below tells the cause.
 FLOW_CAUSE_BAND_K = 1  # source this far below the middle between flow and set point: it falls short
 FLOW_CAUSE_MIN_SHARE = 0.5  # of the time below with a readable source
-FLOW_SOURCE_RANGE = (0, 110)  # °C; outside, the reading is no water temperature
+FLOW_SOURCE_RANGE = (0, 110)  # °C; at or beyond these, the reading is no water temperature
 
 # Heating curve (experimental): read back from the set points, per circuit
 CURVE_MIN_ROOM_SET = 15  # below, the set point follows frost protection, not the curve
@@ -901,6 +901,7 @@ class CircuitHealth:
                 self.below_since = now
                 self._seconds = self._known = 0.0
                 self._sums = [0.0, 0.0, 0.0]
+                self._source_name = None
             else:
                 keep = math.exp(-elapsed / FLOW_DEFICIT_SECONDS)  # by the clock, also across a gap
                 self._seconds = self._seconds * keep + step
@@ -1716,13 +1717,22 @@ class Diagnosis:
             found += [dict(f, component=name) for f in pump.findings()]
         if self.has_ambient:
             found += [dict(f, component="system") for f in self.ambient.findings()]
-        texts, causes = MESSAGES[self.language], FLOW_CAUSE_MESSAGES[self.language]
+        texts = MESSAGES[self.language]
         for f in found:
-            origin = SOURCE_NAMES[self.language].get((f.get("source_component") or "")[:2])
-            text = causes.get(f.get("cause")) if f["code"] == FLOW_TEMPERATURE_LOW and origin else None
-            f["message"] = (text or texts[f["code"]]).format(value=f["value"], source=f.get("source"), origin=origin)
+            f["message"] = self._flow_message(f) or texts[f["code"]].format(value=f["value"])
         found.sort(key=lambda f: STATUS_OPTIONS.index(f["status"]), reverse=True)
         return found
+
+    def _flow_message(self, finding: dict) -> Optional[str]:
+        """Text of a flow below its set point that names the cause, where one was found."""
+        if finding["code"] != FLOW_TEMPERATURE_LOW or not finding.get("cause"):
+            return None
+        kind = (finding.get("source_component") or "").rstrip("0123456789")
+        origin = SOURCE_NAMES[self.language].get(kind)
+        if origin is None:
+            return None
+        text = FLOW_CAUSE_MESSAGES[self.language][finding["cause"]]
+        return text.format(value=finding["value"], source=finding["source"], origin=origin)
 
     @property
     def status(self) -> str:

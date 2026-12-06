@@ -5,9 +5,11 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from custom_components.oekofen_pellematic_compact.diagnosis import (
+    FLOW_CAUSE_MESSAGES,
     MESSAGES,
     NO_MESSAGES,
     NOTIFICATION_TITLES,
+    SOURCE_NAMES,
     Diagnosis,
     DiagnosisMonitor,
     message_notification,
@@ -170,8 +172,6 @@ def test_monitor_notifies_every_new_boiler_message(create):
 
 
 def test_flow_cause_texts_exist_in_every_language():
-    from custom_components.oekofen_pellematic_compact.diagnosis import FLOW_CAUSE_MESSAGES, SOURCE_NAMES
-
     assert set(FLOW_CAUSE_MESSAGES) == set(SOURCE_NAMES) == set(MESSAGES)
     assert len({frozenset(texts) for texts in FLOW_CAUSE_MESSAGES.values()}) == 1
     assert all(set(names) == {"pe", "pu", "wp"} for names in SOURCE_NAMES.values())

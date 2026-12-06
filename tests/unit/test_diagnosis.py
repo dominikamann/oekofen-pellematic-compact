@@ -490,16 +490,24 @@ def test_flow_low_cause_is_left_open_without_a_source():
     assert (finding["cause"], finding["source"], finding["source_component"]) == (None, None, None)
 
 
-@pytest.mark.parametrize("readable_hours, cause", [(3, "heat_not_arriving"), (1, None)])
+@pytest.mark.parametrize(
+    "readable_hours, cause", [(3, "heat_not_arriving"), (2, "heat_not_arriving"), (1.5, None), (1, None)]
+)
 def test_flow_low_cause_needs_the_source_for_half_of_the_time(readable_hours, cause):
-    """Of the last hours, which count most: three of five are enough, the last one alone is not."""
-    source = lambda now: 60 if now > (5 - readable_hours) * 3600 else None
+    """Of five hours, the last ones counting most: the last two make 55 %, the last one and a half 44 %."""
+
+    def source(now):
+        return 60 if now > (5 - readable_hours) * 3600 else None
+
     assert _cause(_below_for_hours(40, 50, source))[0] == cause
 
 
 def test_flow_low_cause_is_the_mean_over_the_time_below():
     """A boiler that cycles is cool in between; what counts is the average."""
-    cycling = lambda now: 70 if (now // 1800) % 2 else 44
+
+    def cycling(now):
+        return 70 if (now // 1800) % 2 else 44
+
     cause, source = _cause(_below_for_hours(40, 50, cycling))
     assert cause == "heat_not_arriving" and 55 <= source <= 59
 
@@ -589,6 +597,7 @@ def _diagnosis_below(components, language="en", actual=44, target=53):
         ({"pu1": {"L_tpo_act": _temperature(70)}, "pu2": {"L_tpo_act": 400}}, None, None, None),
         # A heat pump can feed the circuit past the buffer.
         ({"pu1": {"L_tpo_act": _temperature(46)}, "wp1": {"L_temp_flow_is": _temperature(50)}}, None, None, None),
+        ({"pu1": {"L_tpo_act": _temperature(46)}, "wp1": "no component"}, "source_too_cold", 46, "pu1"),
         ({"pe1": {"L_temp_act": 580}}, None, None, None),  # bare value: scale unknown
         ({}, None, None, None),
     ],
