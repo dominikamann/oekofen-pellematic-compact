@@ -129,7 +129,9 @@ def parse(text: Any) -> Optional[tuple[list[str], list[list[str]]]]:
     return (columns, rows) if rows else None
 
 
-_DATE_FORMATS = ("%d.%m.%Y", "%Y-%m-%d", "%d/%m/%Y")  # only the first was seen
+# Only the first was seen. Dates with slashes are left alone: day and month
+# cannot be told apart there, and a wrong guess puts a log months ahead.
+_DATE_FORMATS = ("%d.%m.%Y", "%Y-%m-%d")
 
 
 def _day(cell: str) -> Optional[date]:
@@ -265,13 +267,13 @@ class DailyLogHealth:
         self.days = [day for day in self.days if day.get("date") != summary["date"]]
         self.days.append(summary)
         self.days.sort(key=lambda day: day.get("date") or "")
-        del self.days[:-KEEP_DAYS]
         index = self.days.index(summary)
         before = self.days[index - 1].get("ash_kg") if index else None
         ash = summary.get("ash_kg")
         if before is not None and ash is not None and ash <= before - ASH_EMPTIED_DROP_KG:
             if (self.ash_emptied or "") < summary["date"]:
                 self.ash_emptied = summary["date"]
+        del self.days[:-KEEP_DAYS]  # last: a day older than all that are kept goes again here
 
     @property
     def current(self) -> dict:

@@ -318,14 +318,16 @@ def test_time_with_the_collector_in_stagnation_is_not_idle_time(collector, count
     assert circuit.codes() == ([SOLAR_IDLE] if counted else [])
 
 
-def test_stagnation_hours_are_left_out_but_do_not_start_the_count_anew():
-    circuit = _Circuit(_at(6, 1))
-    for _ in range(14):  # every day four hours of stagnation around noon
+def test_a_day_with_stagnation_is_left_out_whole_but_does_not_start_the_count_anew():
+    """A full store: hot around noon, and the night after does not count either."""
+    circuit = _Circuit(_at(6, 1)).run(5 * DAY)
+    counted = circuit.solar.idle_seconds
+    for _ in range(21):  # three weeks away in summer, four hours of stagnation every noon
         circuit.run(20 * 3600 - 600).skip(600).run(4 * 3600 - 600, collector=104).skip(600)
-    assert circuit.solar.idle_seconds == 14 * 20 * 3600 - 600
     assert circuit.codes() == []
+    assert counted <= circuit.solar.idle_seconds < 6 * DAY  # only the first morning was added
 
-    circuit.run(3 * DAY)
+    circuit.run(10 * DAY)  # no more stagnation: a day after the last hot reading it counts again
     assert circuit.codes() == [SOLAR_IDLE]
 
 
