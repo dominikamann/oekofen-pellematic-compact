@@ -27,6 +27,8 @@ firmware actually delivers.
 | **Flame nearly lost** *(experimental)* | The combustion chamber falls below 120 °C during full burn, twice within 7 days. At that point the boiler itself starts a recovery of 12 minutes, and after the third failed recovery it stops with a fault. Usually pellets do not reach the burner | `notice` |
 | **Negative pressure not held** *(experimental)* | During full burn the negative pressure stays more than 5 % below its set point for 90 seconds, three times within 7 days. A boiler that cannot reach its negative pressure ends in a fault: door not closed, boiler fouled, too little fresh air | `notice` |
 | **Pressure sensor stuck** *(experimental)* | The negative pressure reading does not move for 15 minutes while the boiler ignites or burns and the fan runs (Ökofen calls 7 minutes without a change a defective sensor). Only on a sensor that was seen moving before; the finding stays until the reading moves again | `notice` |
+| **Pellet suction takes long** *(experimental)* | From the boiler's log of the day before: a suction run of 13 minutes or more. The boiler gives up a run after 14 minutes and stops with a fault after three of them | `notice` |
+| **Daily filling did not run** *(experimental)* | From the boiler's log of the day before: no suction although the boiler burned for two hours or more, after three days in a row on which it sucked. The Touch fills the hopper once a day at a set time; if that stops, the hopper runs empty | `notice` |
 | **Short cycling** | Burner starts per day and minutes per start (7-day average). Reference: 1-3 starts a day, about an hour or more per start. Notice from >10 starts or <60 min, inefficient from >15 starts or <30 min | `notice`, `inefficient` |
 | **Flow temperature not reached** | A heating circuit stays more than 5 K below its set point for 4 hours with the pump running. Where exactly one buffer (or, without a buffer, one boiler or heat pump) feeds the circuits (a buffer next to a heat pump does not count: the heat pump can feed the circuits directly), its temperature over the last hours tells where to look: at or above the set point, the heat is lost on the way (mixer, pump, air, or a flow sensor that reads too low); nearer to the flow than to the set point, the source falls short or the heating curve asks for too much. In between, and where the source is not certain, no cause is named | `warning` |
 | **Outside sensor in the sun** | Readings above 45 °C or jumps of more than 6 K within an hour, on 3 days within a month | `notice` |
@@ -37,12 +39,28 @@ Checks whose values your firmware does not send are skipped silently. The three 
 (flame, negative pressure, pressure sensor) need firmware that sends metadata with its values, and
 readings no more than 15 minutes apart: with a longer scan interval they do not run.
 
+## The boiler's own log
+
+Once a day, shortly after midnight, the integration asks the Touch for its log of the day before
+(`log_yesterday`): one line per minute with values the regular interface does not report, such as
+whether the igniter, the suction turbine and the cleaning motor ran. That is one extra request a
+day. From it come the exact length of every ignition, every suction run with its time, and the
+calculated ash. The three entities below appear after the first log has arrived (the integration
+reloads itself once for that). A Touch that does not offer the log is asked once per start of
+Home Assistant and left alone after that; nothing changes for it.
+
+The format is known from one installation (Touch V4.02b, German). Where a column is missing or
+named differently, the figure that needs it stays empty.
+
 ## Entities
 
 | Entity | Purpose |
 |---|---|
 | `sensor.<name>_diagnosis` | **The one to use.** Overall status: `ok`, `learning`, `notice`, `inefficient`, `cleaning_soon`, `maintenance_due`, `cleaning_due`, `warning`, `fault` (translated in the UI). Attributes: `summary` (most important finding as a sentence), `messages`, `findings`, `problem` |
 | `binary_sensor.<name>_diagnosis_problem` | `on` when you should act (`cleaning_soon` or worse). Perfect for notifications and dashboard badges |
+| `sensor.<name>_pe1_suctions_yesterday` | Pellet suction runs of the day before, from the boiler's own log (experimental). Attributes: `date`, `times`, `longest_minutes`, `total_minutes`, `cleanings` |
+| `sensor.<name>_pe1_igniter_minutes_yesterday` | Minutes the igniter was on the day before (experimental). Attributes: `date`, `ignitions`, `failed`, `average_minutes`, `longest_minutes` |
+| `sensor.<name>_pe1_ash_fill` | Ash in the ash box as the boiler calculates it, in kg (experimental) |
 | `sensor.<name>_last_message` / `_message_count` | Permanent log of boiler messages with time, code, the explanation (`advice`) and the last 20 entries, survives restarts and the recorder purge |
 | `sensor.<name>_pe1_flue_gas_index` | Flue-gas fan at full load in % of normal (100 % = clean) |
 | `sensor.<name>_pe1_burner_starts_per_day` / `_burner_runtime_per_start` | Cycling figures, 7-day average |

@@ -71,6 +71,15 @@
       "full_load_hours_since_maintenance": {
         "name": "Pellematic {number} heures pleine charge depuis entretien"
       },
+      "suctions_yesterday": {
+        "name": "Pellematic {number} aspirations hier"
+      },
+      "igniter_minutes_yesterday": {
+        "name": "Pellematic {number} minutes d'allumeur hier"
+      },
+      "ash_fill": {
+        "name": "Pellematic {number} cendres dans le cendrier"
+      },
       "compressor_starts_per_day": {
         "name": "Pompe à chaleur {number} démarrages compresseur par jour"
       },

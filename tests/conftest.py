@@ -46,3 +46,23 @@ def load_fixture(filename):
     str_response = re.sub(r'"((?:[^"\\]|\\.)*)"', escape_control_chars, str_response)
     
     return json.loads(str_response, strict=False)
+
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _no_daily_log_request():
+    """No test asks a boiler for its daily log by accident.
+
+    The diagnosis fetches the log once a day on a started integration. Tests
+    that set up the integration would open a socket for it; a test about the
+    log patches `fetch_log` itself, which takes precedence inside its block.
+    """
+    from unittest.mock import patch
+
+    with patch(
+        "custom_components.oekofen_pellematic_compact.fetch_log",
+        side_effect=OSError("no boiler in tests"),
+    ):
+        yield

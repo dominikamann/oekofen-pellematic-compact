@@ -71,6 +71,15 @@
       "full_load_hours_since_maintenance": {
         "name": "Pellematic {number} Volllaststunden seit Wartung"
       },
+      "suctions_yesterday": {
+        "name": "Pellematic {number} Saugläufe gestern"
+      },
+      "igniter_minutes_yesterday": {
+        "name": "Pellematic {number} Zünder-Minuten gestern"
+      },
+      "ash_fill": {
+        "name": "Pellematic {number} Asche in der Aschebox"
+      },
       "compressor_starts_per_day": {
         "name": "Wärmepumpe {number} Verdichterstarts pro Tag"
       },

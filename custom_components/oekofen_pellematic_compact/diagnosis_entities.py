@@ -21,7 +21,7 @@ from typing import Any, Callable, Optional
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
 from homeassistant.components.button import ButtonEntity
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
-from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTemperature, UnitOfTime
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfMass, UnitOfTemperature, UnitOfTime
 from homeassistant.util import slugify
 
 from .diagnosis import (
@@ -190,6 +190,51 @@ def _components(data: dict, prefix: str) -> list[tuple[str, dict]]:
     ]
 
 
+def _daily_log_sensors(args: tuple, name: str) -> list:
+    """Figures from the boiler's own log of yesterday (`daily_log.py`), experimental."""
+
+    def day(d) -> dict:
+        log = d.daily_logs.get(name)
+        return (log.latest if log else None) or {}
+
+    entities = [
+        DiagnosisValueSensor(
+            *args, name, "suctions_yesterday",
+            value=lambda d: day(d).get("suctions"),
+            attributes=lambda d: {
+                "date": day(d).get("date"),
+                "longest_minutes": day(d).get("suction_longest"),
+                "total_minutes": day(d).get("suction_minutes"),
+                "times": day(d).get("suction_times"),
+                "cleanings": day(d).get("cleanings"),
+                "experimental": True,
+            },
+            icon="mdi:vacuum-outline",
+        ),
+        DiagnosisValueSensor(
+            *args, name, "igniter_minutes_yesterday",
+            value=lambda d: day(d).get("igniter_minutes"),
+            attributes=lambda d: {
+                "date": day(d).get("date"),
+                "ignitions": day(d).get("ignitions"),
+                "failed": day(d).get("ignitions_failed"),
+                "average_minutes": day(d).get("ignition_average"),
+                "longest_minutes": day(d).get("ignition_longest"),
+                "experimental": True,
+            },
+            unit=UnitOfTime.MINUTES, icon="mdi:fire-circle", device_class=SensorDeviceClass.DURATION,
+        ),
+    ]
+    if day(args[3].diagnosis).get("ash_kg") is not None:
+        entities.append(DiagnosisValueSensor(
+            *args, name, "ash_fill",
+            value=lambda d: day(d).get("ash_kg"),
+            attributes=lambda d: {"date": day(d).get("date"), "experimental": True},
+            unit=UnitOfMass.KILOGRAMS, icon="mdi:delete-variant", device_class=SensorDeviceClass.WEIGHT,
+        ))
+    return entities
+
+
 def create_diagnosis_sensors(hub_name, hub, device_info, monitor: DiagnosisMonitor, data) -> list:
     args = (hub_name, hub, device_info, monitor)
     entities: list = [
@@ -266,6 +311,8 @@ def create_diagnosis_sensors(hub_name, hub, device_info, monitor: DiagnosisMonit
             unit=UnitOfTime.HOURS, icon="mdi:wrench-clock",
             state_class=SensorStateClass.TOTAL_INCREASING,
         ))
+        if name in monitor.diagnosis.daily_logs:
+            entities.extend(_daily_log_sensors(args, name))
 
     for name, wp in _components(data, "wp"):
         monitor.diagnosis.heat_pump(name)

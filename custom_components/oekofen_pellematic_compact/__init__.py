@@ -842,21 +842,7 @@ class PellematicHub:
         Returns HTTP 401 with 'Wait at least 2500ms during requests' if called too frequently.
         """
         async with self._lock:
-            # Calculate time since last fetch
-            current_time = time.monotonic()
-            time_since_last_fetch = current_time - self._last_fetch_time
-            
-            # Wait if needed to honor minimum interval
-            if time_since_last_fetch < self._min_fetch_interval:
-                wait_time = self._min_fetch_interval - time_since_last_fetch
-                _LOGGER.debug(
-                    "Rate limiting: waiting %.2fs before next API call (last call was %.2fs ago)",
-                    wait_time, time_since_last_fetch
-                )
-                await asyncio.sleep(wait_time)
-            
-            # Mark the attempt time before the request so even failures are rate-limited.
-            self._last_fetch_time = time.monotonic()
+            await self._wait_for_request_slot()
             try:
                 result = await self._hass.async_add_executor_job(
                     fetch_data, self._host, self._charset, self._api_suffix
@@ -868,6 +854,29 @@ class PellematicHub:
                 # Keep existing data if available
                 return False
     
+    async def _wait_for_request_slot(self) -> None:
+        """Wait out the boiler's minimum interval; call with the lock held."""
+        time_since_last_fetch = time.monotonic() - self._last_fetch_time
+        if time_since_last_fetch < self._min_fetch_interval:
+            wait_time = self._min_fetch_interval - time_since_last_fetch
+            _LOGGER.debug(
+                "Rate limiting: waiting %.2fs before next API call (last call was %.2fs ago)",
+                wait_time, time_since_last_fetch
+            )
+            await asyncio.sleep(wait_time)
+        # Mark the attempt time before the request so even failures are rate-limited.
+        self._last_fetch_time = time.monotonic()
+
+    async def fetch_daily_log(self) -> str:
+        """The boiler's log of yesterday as text (see `daily_log.py`).
+
+        One more request to the Touch, so it takes the same lock and the same
+        waiting time as the regular poll. Raises on a network or HTTP error.
+        """
+        async with self._lock:
+            await self._wait_for_request_slot()
+            return await self._hass.async_add_executor_job(fetch_log, self._host, self._charset)
+
     async def async_get_data(self, force_refresh: bool = False) -> Optional[Dict[str, Any]]:
         """Get current API data, fetch if not available or forced.
         
@@ -964,6 +973,29 @@ def fetch_data(url: str, charset: str = DEFAULT_CHARSET, api_suffix: str = DEFAU
     
     result = json.loads(str_response, strict=False)
     return result
+
+
+LOG_REQUEST = "log_yesterday"
+LOG_TIMEOUT_SECONDS = 30  # a day is about 400 kB
+
+
+def log_url(url: str) -> str:
+    """URL of the daily log for the configured `/all` URL."""
+    url = url.strip().rstrip("?")
+    if url.endswith("/all"):
+        url = url[: -len("all")]
+    elif not url.endswith("/"):
+        url += "/"
+    return url + LOG_REQUEST
+
+
+def fetch_log(url: str, charset: str = DEFAULT_CHARSET) -> str:
+    """Get yesterday's CSV log from the Touch as text."""
+    response = urllib.request.urlopen(urllib.request.Request(log_url(url)), timeout=LOG_TIMEOUT_SECONDS)
+    try:
+        return response.read().decode(charset, "ignore")
+    finally:
+        response.close()
 
 
 def send_data(url: str, charset: str = DEFAULT_CHARSET) -> str:
