@@ -193,9 +193,12 @@ def _components(data: dict, prefix: str) -> list[tuple[str, dict]]:
 def _daily_log_sensors(args: tuple, name: str) -> list:
     """Figures from the boiler's own log of yesterday (`daily_log.py`), experimental."""
 
+    def log(d):
+        return d.daily_logs.get(name)
+
     def day(d) -> dict:
-        log = d.daily_logs.get(name)
-        return (log.latest if log else None) or {}
+        """The day before as long as its log is fresh; an old log shows nothing rather than old figures."""
+        return log(d).current if log(d) else {}
 
     entities = [
         DiagnosisValueSensor(
@@ -225,11 +228,17 @@ def _daily_log_sensors(args: tuple, name: str) -> list:
             unit=UnitOfTime.MINUTES, icon="mdi:fire-circle", device_class=SensorDeviceClass.DURATION,
         ),
     ]
-    if day(args[3].diagnosis).get("ash_kg") is not None:
+    latest = log(args[3].diagnosis).latest or {}
+    if latest.get("ash_kg") is not None:
         entities.append(DiagnosisValueSensor(
             *args, name, "ash_fill",
             value=lambda d: day(d).get("ash_kg"),
-            attributes=lambda d: {"date": day(d).get("date"), "experimental": True},
+            attributes=lambda d: {
+                "date": day(d).get("date"),
+                "emptied": log(d).ash_emptied if log(d) else None,
+                "per_day": log(d).ash_per_day if log(d) else None,
+                "experimental": True,
+            },
             unit=UnitOfMass.KILOGRAMS, icon="mdi:delete-variant", device_class=SensorDeviceClass.WEIGHT,
         ))
     return entities

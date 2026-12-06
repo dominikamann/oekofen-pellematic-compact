@@ -981,12 +981,10 @@ LOG_TIMEOUT_SECONDS = 30  # a day is about 400 kB
 
 def log_url(url: str) -> str:
     """URL of the daily log for the configured `/all` URL."""
-    url = url.strip().rstrip("?")
-    if url.endswith("/all"):
-        url = url[: -len("all")]
-    elif not url.endswith("/"):
-        url += "/"
-    return url + LOG_REQUEST
+    url = url.strip().rstrip("?").rstrip("/")
+    if url.lower().endswith("/all"):
+        url = url[: -len("/all")]
+    return f"{url}/{LOG_REQUEST}"
 
 
 def fetch_log(url: str, charset: str = DEFAULT_CHARSET) -> str:

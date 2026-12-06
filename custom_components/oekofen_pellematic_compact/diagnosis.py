@@ -47,12 +47,19 @@ events. Reference values:
   minimum return temperature of 20 °C in heating, and the fault list has
   message 1023 "min. return temperature undershot". What is counted here are
   the days before that message: the return (`L_temp_return_is`) below 20 °C
-  for 30 minutes without a break while the compressor runs
+  for 2 hours without a break while the compressor runs
   (`L_compressor_act` above 0), on 3 days within 7. The 20 °C are published;
-  the 30 minutes and the 3 days are chosen, so that a cold start after a power
-  cut or a summer break does not alarm. Readings with a cooling output
-  (`L_temp_cooler`, a power in W despite its name) are left out: the limit is
-  one of heating. No real event has been seen yet. Fraunhofer ("WP-QS im
+  the 2 hours and the 3 days are chosen, so that a cold start after a power
+  cut or a summer break does not alarm, nor a low-temperature system warming
+  up for 40 minutes every morning. The limit is one of heating, and the API
+  has no operating mode: heating is taken from the flow (`L_temp_flow_is`)
+  being warmer than the return, as it is the other way round while cooling or
+  defrosting. Readings with a cooling output (`L_temp_cooler`, a power in W
+  despite its name) are left out as well, but no response shows what that key
+  reports while cooling. A stretch counts once, for the day on which it
+  reached the 2 hours, and again for every further 24 hours it lasts, so a
+  return that is cold for days still reaches three. No real event has been
+  seen yet. Fraunhofer ("WP-QS im
   Bestand") recommends showing compressor runs under 10 minutes separately;
   their number and share over 7 days are figures only, no finding. A run is
   what was seen from compressor on to off with readings no more than 15
@@ -61,15 +68,22 @@ events. Reference values:
   systems in Switzerland found 16 % without any function, unnoticed for months
   because the main heater covers the demand (BFE/EnergieSchweiz, function
   control of solar thermal systems, 2017). The rule tested there is an alarm
-  after 14 days without operation; the longest standstill the weather alone
-  produced in their simulation was 7 to 9 days. Operation here is the pump of
-  the circuit (`sk.L_pump` above 0 %): the report compares flow and return of
-  the solar circuit, which the API only has where a heat meter is fitted. The
-  14 days are published. Chosen: March to October only (in winter two weeks
-  without sun on the collector are weather), only time that was watched counts
-  (readings up to an hour apart), more than a day without readings starts the
-  count anew, and a circuit switched off or without a collector reading is
-  not judged.
+  when flow and return of the solar circuit show no difference for 14 days; a
+  simulation for three sites in the Swiss lowlands (Basel, Olten, Zürich) gave
+  7 to 9 days as the longest standstill from the weather alone. That is a
+  simulation for those sites, not a limit, and the rule here is not theirs:
+  the API has flow and return only where a heat meter is fitted, so operation
+  is the pump of the circuit (`sk.L_pump` above 0 %). The 14 days are
+  published. Chosen: March to October only (in winter two weeks without sun
+  on the collector are weather), only time that was watched counts (readings
+  up to an hour apart), more than a day without readings starts the count
+  anew, and a circuit switched off or without a collector reading is not
+  judged. Time with the collector at 90 °C or more is not counted either: the
+  report takes more than 90 °C as stagnation, and a full store keeps the pump
+  off for good reason. The price is that a dead pump under a collector that
+  boils every day is not found. The finding is only reported when every
+  circuit that is judged has it: a second store on the same collector can go
+  without heat for weeks while the first takes it all.
 * Heating curve (experimental, figures only, no finding): the controller sets
   `flow set = room set + offset + slope * (room set - outdoor)`, so slope and
   offset can be read back from the set points alone. One installation over a
@@ -256,7 +270,7 @@ MAX_CYCLE_SECONDS = 24 * 3600
 WP_MAX_GAP_SECONDS = COMBUSTION_MAX_GAP_SECONDS  # readings further apart are not taken as one run
 WP_SHORT_RUN_SECONDS = 600  # Fraunhofer WP-QS: show runs under 10 minutes separately
 WP_RETURN_MIN_C = 20  # GreenFOX data sheet: minimum return temperature in heating
-WP_RETURN_COLD_SECONDS = 1800  # below it for this long without a break, compressor running
+WP_RETURN_COLD_SECONDS = 7200  # below it for this long without a break, compressor running
 WP_RETURN_COLD_DAYS = 3  # days on which that happened, within WINDOW_DAYS
 WP_COOLING_MIN_W = 100  # cooling output from which a reading is not one of heating
 
@@ -265,6 +279,7 @@ SOLAR_IDLE_DAYS = 14
 SOLAR_SEASON_MONTHS = range(3, 11)  # March to October
 SOLAR_MAX_SAMPLE_SECONDS = 3600  # readings up to this far apart count as watched time
 SOLAR_RESTART_GAP_SECONDS = DAY  # unwatched for longer: the pump may well have run, start over
+SOLAR_STAGNATION_C = 90  # collector this hot with the pump off: the store is full, not a fault
 
 HISTORY_SIZE = 50
 SEEN_KEYS_SIZE = 200
@@ -314,7 +329,7 @@ OUTSIDE_SENSOR_SUN = "outside_sensor_sun"
 HEAT_PUMP_SHORT_CYCLING = "heat_pump_short_cycling"
 HEAT_PUMP_RETURN_COLD = "heat_pump_return_cold"
 SOLAR_IDLE = "solar_idle"
-NO_MESSAGES ="no_messages"  # text of the last-message sensor before the first one
+NO_MESSAGES = "no_messages"  # text of the last-message sensor before the first one
 
 CURVE_LEARNING = "learning"
 CURVE_DETERMINED = "determined"
@@ -343,7 +358,7 @@ MESSAGES = {
         HEAT_PUMP_SHORT_CYCLING: "Compressor cycling ({value}) - check flow rate, buffer and heating curve (experimental)",
         NO_MESSAGES: "No messages",
         SOLAR_IDLE: "Solar circuit without operation for {value} days (pump not seen running) - check pump, system pressure, air in the circuit, sensors and the controller settings (experimental)",
-        HEAT_PUMP_RETURN_COLD: "Heat pump return below 20 °C for 30 minutes or more while the compressor ran, on {value} of the last 7 days - Ökofen gives 20 °C as the minimum return temperature: check flow rate, buffer and setback (experimental)",
+        HEAT_PUMP_RETURN_COLD: "Heat pump return below 20 °C for 2 hours or more while the compressor ran, on {value} of the last 7 days - Ökofen gives 20 °C as the minimum return temperature: check flow rate, buffer and setback (experimental)",
     },
     "de": {
         FAULT: "Kessel in Störung: {value}",
@@ -362,7 +377,7 @@ MESSAGES = {
         HEAT_PUMP_SHORT_CYCLING: "Verdichter taktet ({value}) - Durchfluss, Puffer und Heizkurve prüfen (experimentell)",
         NO_MESSAGES: "Keine Meldungen",
         SOLAR_IDLE: "Solarkreis seit {value} Tagen ohne Betrieb (Pumpe lief in dieser Zeit nie) - Pumpe, Anlagendruck, Luft im Kreis, Fühler und Einstellungen am Regler prüfen (experimentell)",
-        HEAT_PUMP_RETURN_COLD: "Rücklauf der Wärmepumpe an {value} der letzten 7 Tage bei laufendem Verdichter 30 Minuten oder länger unter 20 °C - Ökofen nennt 20 °C als Mindest-Rücklauftemperatur: Durchfluss, Puffer und Absenkung prüfen (experimentell)",
+        HEAT_PUMP_RETURN_COLD: "Rücklauf der Wärmepumpe an {value} der letzten 7 Tage bei laufendem Verdichter 2 Stunden oder länger unter 20 °C - Ökofen nennt 20 °C als Mindest-Rücklauftemperatur: Durchfluss, Puffer und Absenkung prüfen (experimentell)",
     },
     "fr": {
         FAULT: "Chaudière en défaut : {value}",
@@ -381,7 +396,7 @@ MESSAGES = {
         HEAT_PUMP_SHORT_CYCLING: "Cycles courts du compresseur ({value}) - vérifier débit, ballon et courbe (expérimental)",
         NO_MESSAGES: "Aucun message",
         SOLAR_IDLE: "Circuit solaire sans fonctionnement depuis {value} jours (le circulateur n'a jamais tourné) - vérifier le circulateur, la pression, la présence d'air, les sondes et les réglages de la régulation (expérimental)",
-        HEAT_PUMP_RETURN_COLD: "Retour de la pompe à chaleur sous 20 °C pendant 30 minutes ou plus, compresseur en marche, {value} des 7 derniers jours - Ökofen indique 20 °C comme température de retour minimale : vérifier le débit, le ballon tampon et l'abaissement (expérimental)",
+        HEAT_PUMP_RETURN_COLD: "Retour de la pompe à chaleur sous 20 °C pendant 2 heures ou plus, compresseur en marche, {value} des 7 derniers jours - Ökofen indique 20 °C comme température de retour minimale : vérifier le débit, le ballon tampon et l'abaissement (expérimental)",
     },
 }
 
@@ -473,6 +488,7 @@ for _language in MESSAGES:
 LOG_FETCH_AFTER_MINUTES = 10  # past midnight, so the boiler has closed the day
 LOG_MAX_ATTEMPTS = 3  # a day
 LOG_RETRY_SECONDS = 900
+LOG_RELOAD_DELAY_SECONDS = 10  # after the first log; lets the Touch's waiting time pass
 
 _MESSAGE_RE = re.compile(
     r"^\s*(?P<time>\d{2}-\d{2}-\d{4} \d{2}:\d{2}:\d{2})\s*\|(?P<text>.*?)(?:\[(?P<code>\d+)\])?\s*$",
@@ -1764,9 +1780,7 @@ class HeatPumpHealth:
         self.cycle_avg: Optional[float] = stored.get("cycle_avg")
         # Runs seen from start to end, per day: [day, runs, of those under 10 minutes]
         self.run_days: list[list[int]] = stored.get("run_days", [])
-        # Days on which the return stayed too cold for half an hour. Counting
-        # days rather than events is what makes a restart of Home Assistant in
-        # the middle of such a stretch harmless: the day is there or it is not.
+        # Days on which a stretch of a too cold return was counted.
         self.cold_return_days: list[int] = stored.get("cold_return_days", [])
         self._running_since: Optional[float] = None
         self._run_watched = False  # no polling gap since the start of the current run
@@ -1860,18 +1874,26 @@ class HeatPumpHealth:
 
         The GreenFOX data sheet asks for a return of at least 20 °C; below it
         the controller ends up with message 1023. Only judged on responses with
-        metadata, with the compressor running and no cooling output. A stretch
-        ends with a warmer reading, the compressor off, a missing reading or a
-        polling gap. It counts for the day on which it reached 30 minutes, and
-        for a later day once it has lasted 30 minutes of that day as well.
+        metadata, with the compressor running and while heating: the flow is
+        warmer than the return (it is the other way round while cooling or
+        defrosting) and there is no cooling output. A stretch ends with a
+        warmer reading, the compressor off, a missing reading or a polling gap.
+
+        A stretch counts once, for the day (UTC) on which it reached two
+        hours, wherever midnight falls in it. One that goes on counts again
+        each time it has lasted a further 24 hours, so a return that is cold
+        for days still adds up to three. The start of a stretch is not stored:
+        after a restart of Home Assistant it has to last two hours anew.
         """
-        raw = wp.get("L_temp_return_is")
+        raw, raw_flow = wp.get("L_temp_return_is"), wp.get("L_temp_flow_is")
         temperature = _number(raw) if _has_metadata(raw) else None
-        cooling = (_number(wp.get("L_temp_cooler")) or 0.0) >= WP_COOLING_MIN_W
+        flow = _number(raw_flow) if _has_metadata(raw_flow) else None
         cold = (
             running
-            and not cooling
             and temperature is not None
+            and flow is not None
+            and flow > temperature
+            and (_number(wp.get("L_temp_cooler")) or 0.0) < WP_COOLING_MIN_W
             and 0 < temperature < WP_RETURN_MIN_C  # 0 and below is no water temperature
         )
         if not cold:
@@ -1883,13 +1905,10 @@ class HeatPumpHealth:
         reached = self._cold_since + WP_RETURN_COLD_SECONDS
         if now < reached:
             return
-        today = int(now // DAY)
-        days = {int(reached // DAY)}
-        if now - today * DAY >= WP_RETURN_COLD_SECONDS:
-            days.add(today)
-        for day in sorted(days):
-            if day not in self.cold_return_days and self._in_window(day):
-                self.cold_return_days.append(day)
+        counted = reached + (now - reached) // DAY * DAY  # the latest full 24 hours after `reached`
+        day = int(counted // DAY)
+        if day not in self.cold_return_days:
+            self.cold_return_days.append(day)
 
     def findings(self) -> list[dict]:
         return self._cycling_findings() + self._return_findings()
@@ -1926,7 +1945,9 @@ class SolarHealth:
     March to October. Time without readings is not counted (nobody saw whether
     the pump ran), and after more than a day without readings the count starts
     anew. A circuit that is switched off, or has no pump or collector reading,
-    is not judged. The pump state needs no scaling, so bare values will do.
+    is not judged. Time with the collector in stagnation is not counted: a full
+    store keeps the pump off. The pump state needs no scaling, so bare values
+    will do; a bare collector temperature is in tenths of a degree.
     """
 
     def __init__(self, stored: Optional[dict] = None) -> None:
@@ -1947,11 +1968,19 @@ class SolarHealth:
     def idle_days(self) -> int:
         return int(self.idle_seconds // DAY)
 
+    @property
+    def judged(self) -> bool:
+        """The last reading was one the check can work with (switched on, in season)."""
+        return self._last_update is not None
+
     def update(self, sk: dict, now: float) -> None:
         pump = _number(sk.get("L_pump"))
+        collector = _number(sk.get("L_koll_temp"))
+        if collector is not None and not _has_metadata(sk.get("L_koll_temp")):
+            collector *= 0.1  # bare values are raw tenths
         judged = (
             pump is not None
-            and _number(sk.get("L_koll_temp")) is not None
+            and collector is not None
             and _is_on(sk.get("mode")) is not False
             and self.in_season(now)
         )
@@ -1962,8 +1991,8 @@ class SolarHealth:
         if pump > 0:
             self.idle_seconds = 0.0
             return
-        if previous is None:
-            return
+        if previous is None or collector >= SOLAR_STAGNATION_C:
+            return  # stagnation: a full store keeps the pump off, that time is not counted
         gap = now - previous
         if not 0 <= gap <= SOLAR_RESTART_GAP_SECONDS:
             self.idle_seconds = 0.0
@@ -2150,8 +2179,12 @@ class Diagnosis:
             found += [dict(f, component=name) for f in circuit.findings()]
         for name, pump in self.heat_pumps.items():
             found += [dict(f, component=name) for f in pump.findings()]
-        for name, solar in self.solar.items():
-            found += [dict(f, component=name) for f in solar.findings()]
+        # Only when no circuit of the installation ran: a second store on the
+        # same collector can go without heat for weeks while the first takes it all.
+        # A circuit that is not judged (switched off) has no say in that.
+        if all(solar.findings() for solar in self.solar.values() if solar.judged):
+            for name, solar in self.solar.items():
+                found += [dict(f, component=name) for f in solar.findings()]
         if self.has_ambient:
             found += [dict(f, component="system") for f in self.ambient.findings()]
         for name, log in self.daily_logs.items():
@@ -2335,7 +2368,7 @@ class DiagnosisMonitor:
         have = [log.latest["date"] for log in self.diagnosis.daily_logs.values() if log.latest]
         if (
             self._log_done_day == today.isoformat()
-            or (have and min(have) >= yesterday)
+            or (have and max(have) >= yesterday)  # one file holds every boiler
             or local_now.hour * 60 + local_now.minute < LOG_FETCH_AFTER_MINUTES
             or self._log_attempts >= LOG_MAX_ATTEMPTS
             or time.monotonic() - self._log_last_attempt < LOG_RETRY_SECONDS and self._log_attempts
@@ -2359,14 +2392,24 @@ class DiagnosisMonitor:
             return
         first = not self.diagnosis.daily_logs
         if not self.diagnosis.add_daily_log(text):
+            # An answer, but no log this version can read: asking again today will not change it.
             _LOGGER.debug("Ökofen %s: daily log not understood", self._hub_name)
+            self._log_done_day = today
             return
-        self._log_done_day = today
+        yesterday = (datetime.fromisoformat(today).date() - timedelta(days=1)).isoformat()
+        newest = max(log.latest["date"] for log in self.diagnosis.daily_logs.values() if log.latest)
+        if newest >= yesterday:
+            self._log_done_day = today
+        # else: the boiler's clock is behind and it handed out an older day;
+        # the next attempts of today ask again.
         self._save_soon()
         self._hub.async_notify_listeners()
         if first:
             # The entities of the log are created at setup, once a log is there.
-            self._hass.config_entries.async_schedule_reload(self._entry_id)
+            # Not at once: the new hub polls right away, inside the Touch's waiting time.
+            self._hass.loop.call_later(
+                LOG_RELOAD_DELAY_SECONDS, self._hass.config_entries.async_schedule_reload, self._entry_id
+            )
 
     def _seed_curves_if_needed(self) -> None:
         """Start the curve seeding for circuits that showed up after setup (boiler was unreachable)."""
