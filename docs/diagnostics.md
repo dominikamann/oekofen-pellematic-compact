@@ -166,6 +166,50 @@ content: >
   {% endfor %}
 ```
 
+## State flags of circuits, hot water, buffer and solar
+
+Heating circuits (`hk`), hot water (`ww`), buffers (`pu`) and solar circuits (`sk`) report their
+state twice: as a text in the language of the Touch (`L_statetext`, for example
+`Heizbetrieb aktiv|Außentemp über Heizgrenze`) and as a number (`L_state`, here `1056`). The number
+is a bit mask, and the integration decodes it. The state sensor of these components, for example
+`sensor.pellematic_hk1_l_state`, carries two attributes:
+
+- `flags`: what is set, as keys that are the same in every language, for example
+  `['heating', 'above_heating_limit']`
+- `flags_text`: the same as text in the language of Home Assistant (English, German or French)
+
+Entity ID, state and unit of the sensor stay as they are.
+
+Flags worth knowing: `above_heating_limit` and `above_setback_heating_limit` (the circuit is off
+because it is warm enough outside), `room_temp_reached`, `source_below_pump_release` (the source is
+too cold for the pump to run), `source_below_buffer_temp` and `source_below_dhw_temp`,
+`legionella_protection`, `demand_on` / `demand_off`, `mode_off` and `check_alarm`. The full list is
+in [`state_bits.py`](../custom_components/oekofen_pellematic_compact/state_bits.py).
+
+Get a notification when a heating circuit waits for a source that is too cold for more than half an hour:
+
+```yaml
+alias: Heating circuit waits for heat
+triggers:
+  - trigger: template
+    value_template: >
+      {{ 'source_below_pump_release' in
+         (state_attr('sensor.pellematic_hk1_l_state', 'flags') or []) }}
+    for: "00:30:00"
+actions:
+  - action: notify.notify
+    data:
+      title: Heating
+      message: >
+        Heating circuit 1:
+        {{ (state_attr('sensor.pellematic_hk1_l_state', 'flags_text') or []) | join(', ') }}
+```
+
+The bit tables come from Ökofen's "HomeAutomation Interface V2.08" (2016) and were checked against
+real responses. Only some of the bits have been seen set on a real installation so far, and bits
+Ökofen added later are not decoded: a state can therefore have more parts in `L_statetext` than
+there are flags. The boiler, heat pump, circulation and Smart PV are not covered.
+
 ## Good to know
 
 - **Learning:** the normal flue-gas fan speed at full load comes from your **history** first: at
