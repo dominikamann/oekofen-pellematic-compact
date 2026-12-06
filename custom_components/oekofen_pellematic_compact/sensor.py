@@ -341,6 +341,24 @@ class PellematicBinarySensor(BinarySensorEntity):
         return self._device_info
 
 
+# Heat pump superheat: the firmware delivers kelvin as a float ("val": 11.06)
+# but declares factor 0.1, so the reading showed 1.1 K instead of 11.1 K. In
+# every response seen the value equals suction temperature minus evaporating
+# temperature (L_compressor_in - L_temp_vap), both of which carry factor 1.
+# Raw tenths would arrive as an integer; only a float is taken as it is, so a
+# firmware that one day sends real tenths keeps working.
+_MISDECLARED_FACTOR_KEYS = frozenset({"l_overheat_is", "l_overheat_set"})
+
+
+def _factor_is_misdeclared(component: str, key: str, value: Any) -> bool:
+    """True for the heat pump superheat keys whose value is already in kelvin."""
+    return (
+        isinstance(value, float)
+        and str(component).lower().startswith("wp")
+        and str(key).replace("#2", "").lower() in _MISDECLARED_FACTOR_KEYS
+    )
+
+
 class PellematicSensor(SensorEntity):
     """Representation of an Pellematic sensor."""
 
@@ -448,6 +466,8 @@ class PellematicSensor(SensorEntity):
             return current_value
 
         factor = raw_data.get("factor") if isinstance(raw_data, dict) else None
+        if factor is not None and _factor_is_misdeclared(self._prefix, self._key, current_value):
+            factor = 1
         if factor is not None:
             try:
                 result = float(current_value) * float(factor)
