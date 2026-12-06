@@ -34,8 +34,8 @@ firmware actually delivers.
 | **Boiler messages and faults** | Every message (`error_1` ... `error_5`) and every fault state is logged permanently. A message with a number from Ökofen's fault list comes with a short explanation in English, German or French: what it means and what you can check yourself, for example *ignition*: pellets in the store? ignition tube and burner plate clean? | `warning`, `fault` |
 
 Checks whose values your firmware does not send are skipped silently. The three combustion checks
-(flame, negative pressure, pressure sensor) also need old firmware to be newer than the bare-value
-format, and readings no more than 15 minutes apart: with a longer scan interval they do not run.
+(flame, negative pressure, pressure sensor) need firmware that sends metadata with its values, and
+readings no more than 15 minutes apart: with a longer scan interval they do not run.
 
 ## Entities
 

@@ -173,6 +173,17 @@ def test_one_dip_with_the_boiler_leaving_full_burn_inside_is_one_dip():
     assert len(boiler.heater.flame_dips) == 1
 
 
+def test_a_missing_chamber_reading_does_not_end_a_dip():
+    boiler = _Boiler().settled_burn().run(300, chamber=100)
+    reading = _pe()
+    del reading["L_frt_temp_act"]
+    boiler.heater.update(reading, boiler.now)
+    boiler.now += STEP
+    boiler.run(300, chamber=100)
+
+    assert len(boiler.heater.flame_dips) == 1
+
+
 def test_a_second_dip_after_the_chamber_was_warm_counts_again():
     boiler = _Boiler().settled_burn().run(300, chamber=100).run(60, chamber=150).run(300, chamber=100)
 
@@ -262,6 +273,24 @@ def test_one_shortfall_with_restarts_inside_is_one_shortfall():
     assert len(boiler.heater.pressure_shortfalls) == 1
 
 
+def test_a_boiler_short_in_every_burn_is_counted_once_per_burn():
+    """The fouled boiler: never back in its band, so only the end of the burn can end the event."""
+    boiler = _Boiler()
+    for burn in range(1, 4):
+        boiler.run(BURN_SETTLE_SECONDS + 600, pressure=70.0).run(1800, state=OFF, pressure=50.0, fan=0)
+        assert len(boiler.heater.pressure_shortfalls) == burn
+    assert NEGATIVE_PRESSURE_LOW in boiler.codes()
+
+
+def test_a_burn_that_ends_during_a_gap_does_not_end_the_shortfall():
+    """Off was only seen after a gap: it may still be the same burn that was counted."""
+    boiler = _Boiler().settled_burn().run(300, pressure=70.0)
+    boiler.now += 3600
+    boiler.run(STEP, state=OFF, pressure=50.0, fan=0)
+
+    assert boiler.heater._deficit_counted is True
+
+
 def test_a_shortfall_in_the_first_minutes_of_a_burn_is_not_judged():
     boiler = _Boiler().run(BURN_SETTLE_SECONDS - STEP, pressure=60.0)
 
@@ -328,6 +357,21 @@ def test_the_stuck_finding_survives_a_restart():
     assert restored.pressure_stuck == 80.0
     assert restored._pressure_changes == PRESSURE_VARIES_AFTER
     assert PRESSURE_SENSOR_STUCK in [f["code"] for f in restored.findings()]
+
+
+def test_maintenance_done_clears_the_stuck_finding():
+    boiler = _varied(_Boiler()).run(PRESSURE_STUCK_SECONDS + STEP, pressure=80.0)
+    boiler.heater.maintenance_done(boiler.now)
+
+    assert boiler.heater.pressure_stuck is None
+
+
+def test_a_gap_starts_the_still_time_anew():
+    boiler = _varied(_Boiler()).run(PRESSURE_STUCK_SECONDS - 60, pressure=80.0)
+    boiler.now += 3600
+    boiler.run(PRESSURE_STUCK_SECONDS - 60, pressure=80.0)
+
+    assert boiler.heater.pressure_stuck is None
 
 
 def test_the_stuck_check_needs_no_set_point():

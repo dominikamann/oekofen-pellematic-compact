@@ -50,7 +50,7 @@ integration does not know models: it creates entities for whatever your controll
 | **Pellet boilers** - the Pellematic family with the Touch, such as Compact, Condens and Smart XS | Entities, control and diagnostics. Tested against real responses from many installations; the diagnostics also against three winters of one installation's history |
 | **GreenFOX heat pump**, alone or as a hybrid with a pellet boiler | All values the controller reports become entities, down to the refrigerant circuit. Tested against real responses from a handful of installations; the heat pump diagnostics are still experimental |
 | **Heating circuits, hot water, buffer, circulation** | Entities, control and diagnostics |
-| **Solar thermal, Smart PV, Stirling** | Entities |
+| **Solar thermal, Smart PV** | Entities |
 | **Firmware** | Current Touch firmware (V4) and older versions that report bare values without metadata, detected automatically |
 
 Your system is missing or looks wrong? An anonymized `/all?` response

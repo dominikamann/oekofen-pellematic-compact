@@ -779,16 +779,25 @@ class HeaterHealth:
         it cannot reach ends in fault 5042. Only judged on responses with
         metadata (bare values are raw tenths) and once a full burn has settled.
 
-        An event is counted once: it only ends when the reading was seen back
-        in order (chamber at 150 °C, pressure within its band), not when the
-        boiler leaves full burn, a reading is missed or Home Assistant restarts
-        in the middle of it.
+        An event is counted once. A flame dip only ends when the chamber was
+        seen warm again (150 °C), not when the boiler leaves full burn, a
+        reading is missed or Home Assistant restarts in the middle of it. A
+        pressure shortfall ends with the pressure back in its band or with the
+        end of the burn, if that end was seen: a boiler that falls short in
+        every burn is counted once per burn, a restart of Home Assistant during
+        one burn is not.
+
+        Readings up to 15 minutes apart are taken as one burn. Stopping,
+        igniting and reaching full burn again takes longer than that (the
+        run-down alone took 30 minutes on the installation looked at).
         """
         gap = previous_update is None or not 0 < now - previous_update <= COMBUSTION_MAX_GAP_SECONDS
         burning = STATE_FULL_BURN in self.states
         if not burning or gap:
             self._burn_since = now if burning else None
             self._deficit_since = None
+            if not burning and not gap:
+                self._deficit_counted = False  # the burn ended in sight: the next one counts anew
         elif self._burn_since is None:
             self._burn_since = now
         settled = self._burn_since is not None and now - self._burn_since >= BURN_SETTLE_SECONDS
