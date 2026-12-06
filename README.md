@@ -37,6 +37,7 @@ A community integration that brings your **Ökofen** heating into **Home Assista
 - [More values: heating curve, burner settings, ash level](#more-values-heating-curve-burner-settings-ash-level)
 - [Entity names and language](#entity-names-and-language)
 - [Changing the URL or password](#changing-the-url-or-password)
+- [Other programs on the same heater](#other-programs-on-the-same-heater)
 - [Tips: derived sensors](#tips-derived-sensors)
 - [Support and contributing](#support-and-contributing)
 
@@ -147,6 +148,12 @@ After a firmware update or a new JSON password, open the integration and choose
 **Reconfigure** to enter the new URL:
 
 ![401221389-5b7e7316-5a60-4428-93fd-7f5761fa9ed7](https://github.com/user-attachments/assets/7e84f405-fed4-425f-aa96-9504b01bd6ce)
+
+## Other programs on the same heater
+
+The Touch answers one request every 2.5 seconds, for all programs together. A second program
+that queries the same heater (another Home Assistant, ioBroker, a script) makes values stand
+still or entities go `unavailable` now and then. What to look for and what to do: **[docs/interface.md](docs/interface.md)**
 
 ## Tips: derived sensors
 
