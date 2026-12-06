@@ -6,6 +6,12 @@ the weather alone giving 7 to 9 days at most (BFE/EnergieSchweiz 2017).
 Heat pump: the GreenFOX data sheet asks for a return of at least 20 °C in
 heating (message 1023 when undershot); Fraunhofer "WP-QS im Bestand" recommends
 showing compressor runs under 10 minutes separately.
+
+Chosen after a review: the return has to stay cold for 2 hours (a system
+warming up from 19.0 to 19.8 °C over 40 minutes each morning is no finding),
+heating is read from the flow being warmer than the return, a collector at
+90 °C or more is stagnation and not idle time, and with several solar circuits
+the finding needs all of them to stand still.
 """
 
 from __future__ import annotations
@@ -26,7 +32,9 @@ from custom_components.oekofen_pellematic_compact.diagnosis import (
     SOLAR_IDLE_DAYS,
     SOLAR_MAX_SAMPLE_SECONDS,
     SOLAR_RESTART_GAP_SECONDS,
+    SOLAR_STAGNATION_C,
     STATUS_NOTICE,
+    WP_COOLING_MIN_W,
     WP_MAX_GAP_SECONDS,
     WP_RETURN_COLD_SECONDS,
     WP_SHORT_RUN_SECONDS,
@@ -288,6 +296,53 @@ def test_solar_works_on_bare_values():
     assert _Circuit(_at(4, 1)).run(TWO_WEEKS, reading=running).codes() == []
 
 
+@pytest.mark.parametrize("raw,counted", [(899, True), (900, False), (1250, False)])
+def test_a_bare_collector_temperature_is_in_tenths(raw, counted):
+    """38.5 °C arrives as 385: taken as it stands, every lukewarm collector would be 'stagnating'."""
+    bare = {"L_koll_temp": raw, "L_pump": 0, "mode": 1}
+    circuit = _Circuit(_at(4, 1)).run(TWO_WEEKS, reading=bare)
+
+    assert circuit.codes() == ([SOLAR_IDLE] if counted else [])
+
+
+# --------------------------------------------------------------- stagnation
+
+
+@pytest.mark.parametrize("collector,counted", [(89.9, True), (90.0, False), (128.0, False)])
+def test_time_with_the_collector_in_stagnation_is_not_idle_time(collector, counted):
+    """A full store keeps the pump off; the collector then sits at 90 °C and more."""
+    assert SOLAR_STAGNATION_C == 90
+    circuit = _Circuit(_at(6, 1)).run(TWO_WEEKS, collector=collector)
+
+    assert circuit.solar.idle_seconds == (TWO_WEEKS if counted else 0)
+    assert circuit.codes() == ([SOLAR_IDLE] if counted else [])
+
+
+def test_stagnation_hours_are_left_out_but_do_not_start_the_count_anew():
+    circuit = _Circuit(_at(6, 1))
+    for _ in range(14):  # every day four hours of stagnation around noon
+        circuit.run(20 * 3600 - 600).skip(600).run(4 * 3600 - 600, collector=104).skip(600)
+    assert circuit.solar.idle_seconds == 14 * 20 * 3600 - 600
+    assert circuit.codes() == []
+
+    circuit.run(3 * DAY)
+    assert circuit.codes() == [SOLAR_IDLE]
+
+
+def test_stagnation_does_not_clear_a_finding():
+    circuit = _Circuit(_at(6, 1)).run(TWO_WEEKS).skip(600).run(6 * 3600, collector=115)
+
+    assert circuit.codes() == [SOLAR_IDLE]
+
+
+def test_a_dead_pump_under_a_collector_that_boils_all_day_is_knowingly_not_found():
+    """The price of not alarming on a full store: this fault looks the same from here."""
+    circuit = _Circuit(_at(6, 1)).run(60 * DAY, collector=118)
+
+    assert circuit.codes() == []
+    assert circuit.solar.judged is True
+
+
 def test_string_values_with_metadata_are_read():
     reading = {
         "L_koll_temp": {"val": "297", "factor": "0.1", "min": "-32768", "max": "32767"},
@@ -359,13 +414,83 @@ def _new_findings(diagnosis):
 
 def test_diagnosis_reports_the_idle_circuit_by_its_component():
     diagnosis = Diagnosis()
-    _replay(diagnosis, {"sk1": _sk(), "sk2": _sk(pump=80)}, _at(4, 1), TWO_WEEKS)
+    _replay(diagnosis, {"sk1": _sk()}, _at(4, 1), TWO_WEEKS)
 
     (finding,) = _new_findings(diagnosis)
     assert finding["component"] == "sk1" and finding["code"] == SOLAR_IDLE
     assert finding["status"] == STATUS_NOTICE and finding["experimental"] is True
     assert finding["message"] == MESSAGES["en"][SOLAR_IDLE].format(value=14)
     assert diagnosis.status == STATUS_NOTICE
+
+
+def _no_pump_key():
+    reading = _sk()
+    del reading["L_pump"]
+    return reading
+
+
+def test_with_two_circuits_one_running_is_enough():
+    """A second store on the same collector can go without heat for weeks."""
+    diagnosis = Diagnosis()
+    _replay(diagnosis, {"sk1": _sk(), "sk2": _sk(pump=80)}, _at(4, 1), 30 * DAY)
+
+    assert diagnosis.solar["sk1"].findings() != []  # idle by itself
+    assert _new_findings(diagnosis) == []
+    assert diagnosis.status != STATUS_NOTICE
+
+
+def test_with_two_circuits_both_idle_are_reported():
+    diagnosis = Diagnosis()
+    _replay(diagnosis, {"sk1": _sk(), "sk2": _sk()}, _at(4, 1), TWO_WEEKS)
+
+    assert [(f["component"], f["code"], f["value"]) for f in _new_findings(diagnosis)] == [
+        ("sk1", SOLAR_IDLE, 14),
+        ("sk2", SOLAR_IDLE, 14),
+    ]
+
+
+def test_the_finding_waits_for_the_last_circuit_to_stand_still_for_two_weeks():
+    diagnosis = Diagnosis()
+    last = _replay(diagnosis, {"sk1": _sk(), "sk2": _sk(pump=80)}, _at(4, 1), 10 * DAY)
+    last = _replay(diagnosis, {"sk1": _sk(), "sk2": _sk()}, last + 600, TWO_WEEKS - 1200)
+    assert _new_findings(diagnosis) == []
+
+    diagnosis.update({"sk1": _sk(), "sk2": _sk()}, last + 600, "iso")
+    assert [f["component"] for f in _new_findings(diagnosis)] == ["sk1", "sk2"]
+
+
+@pytest.mark.parametrize("other", [_sk(mode=0), _no_pump_key()], ids=["switched off", "no pump reading"])
+def test_a_circuit_that_is_not_judged_has_no_say(other):
+    """A pool circuit switched off for the season must not hide the dead main circuit."""
+    diagnosis = Diagnosis()
+    _replay(diagnosis, {"sk1": _sk(), "sk2": other}, _at(4, 1), TWO_WEEKS)
+
+    assert [f["component"] for f in _new_findings(diagnosis)] == ["sk1"]
+
+
+def test_no_circuit_judged_means_no_finding():
+    diagnosis = Diagnosis()
+    _replay(diagnosis, {"sk1": _sk(mode=0), "sk2": _no_pump_key()}, _at(4, 1), 30 * DAY)
+
+    assert _new_findings(diagnosis) == []
+
+
+def test_a_running_circuit_that_disappears_no_longer_covers_the_idle_one():
+    diagnosis = Diagnosis()
+    last = _replay(diagnosis, {"sk1": _sk(), "sk2": _sk(pump=80)}, _at(4, 1), TWO_WEEKS)
+    assert _new_findings(diagnosis) == []
+
+    diagnosis.update({"sk1": _sk()}, last + 600, "iso")
+    assert [f["component"] for f in _new_findings(diagnosis)] == ["sk1"]
+
+
+def test_a_circuit_starting_to_run_clears_the_finding_of_all():
+    diagnosis = Diagnosis()
+    last = _replay(diagnosis, {"sk1": _sk(), "sk2": _sk()}, _at(4, 1), TWO_WEEKS)
+
+    _, changes = diagnosis.update({"sk1": _sk(), "sk2": _sk(pump=30)}, last + 600, "iso")
+    assert _new_findings(diagnosis) == []
+    assert sorted(c["component"] for c in changes if not c["active"]) == ["sk1", "sk2"]
 
 
 def test_diagnosis_state_survives_a_restart_without_a_second_announcement():
@@ -427,17 +552,29 @@ def test_the_new_state_only_adds_keys():
 # ============================================================== heat pump
 
 
-def _wp(compressor=45.0, ret=31.0, cooling=0.0, starts=None):
-    """A reading with metadata; `compressor` in %, `ret` in °C, `cooling` in W."""
+def _wp(compressor=45.0, ret=31.0, cooling=0.0, starts=None, spread=6.0):
+    """A reading with metadata; `compressor` in %, `ret` in °C, `cooling` in W.
+
+    The flow sits `spread` K above the return, as it does while heating.
+    """
     wp = {
         "L_compressor_act": {"val": compressor / 67, "unit": "%", "factor": 67},
         "L_temp_return_is": {"val": ret, "unit": "°C", "factor": 1},
-        "L_temp_flow_is": {"val": ret + 6, "unit": "°C", "factor": 1},
+        "L_temp_flow_is": {"val": round(ret + spread, 3), "unit": "°C", "factor": 1},
         "L_temp_cooler": {"val": cooling, "unit": "W", "factor": 1},
     }
     if starts is not None:
         wp["L_activation_count"] = {"val": starts, "factor": 1}
     return wp
+
+
+COLD = WP_RETURN_COLD_SECONDS
+LONG = COLD + 600  # a stretch that clearly counts
+SHORT = COLD - 1800  # one that clearly does not
+
+
+def _day(*when):
+    return int(_at(*when) // DAY)
 
 
 class _HeatPump:
@@ -468,9 +605,9 @@ class _HeatPump:
         self.pump = _restored(self.pump)
         return self
 
-    def cold_day(self, minutes=40):
-        """One cold stretch today, then a warm return."""
-        return self.run(minutes * 60, ret=15).run(300, ret=32)
+    def cold_day(self):
+        """One cold stretch that counts, then a warm return."""
+        return self.run(LONG, ret=15).run(300, ret=32)
 
     def codes(self):
         return [f["code"] for f in self.pump.findings()]
@@ -483,60 +620,124 @@ def test_a_warm_return_raises_nothing():
     assert pump.codes() == []
 
 
-def test_thirty_minutes_below_twenty_degrees_count_as_one_day():
-    pump = _HeatPump().run(WP_RETURN_COLD_SECONDS - 60, ret=15)
-    assert pump.pump.cold_return_day_count == 0  # 29 minutes
+def test_two_hours_below_twenty_degrees_count_as_one_day():
+    assert COLD == 2 * 3600
+    pump = _HeatPump().run(COLD - 60, ret=15)
+    assert pump.pump.cold_return_day_count == 0  # a minute short
 
     pump.run(0, ret=15)
     assert pump.pump.cold_return_day_count == 1
     assert pump.codes() == []  # one day is a cold start, not a finding
 
 
+def test_a_system_warming_up_every_morning_is_no_finding():
+    """Low-temperature heating after the night setback: 19.0 to 19.8 °C over 40 minutes, then above."""
+    pump = _HeatPump(_at(1, 10, 5))
+    for morning in range(5):
+        pump.to(_at(1, 10 + morning, 5))
+        for minute in range(41):
+            pump.run(0, ret=19.0 + 0.02 * minute, spread=4)
+        pump.run(3 * 3600, ret=24)
+
+    assert pump.pump.cold_return_days == []
+    assert pump.codes() == []
+
+
 @pytest.mark.parametrize("ret,days", [(19.9, 1), (20.0, 0), (25.0, 0), (0.0, 0), (-4.0, 0)])
 def test_return_threshold(ret, days):
     """Below 20 °C counts; 0 and below is no water temperature."""
-    pump = _HeatPump().run(3600, ret=ret)
+    pump = _HeatPump().run(LONG, ret=ret)
 
     assert pump.pump.cold_return_day_count == days
 
 
 def test_a_cold_return_with_the_compressor_off_is_normal():
-    pump = _HeatPump().run(6 * 3600, ret=12, compressor=0)
+    pump = _HeatPump().run(3 * LONG, ret=12, compressor=0)
 
     assert pump.pump.cold_return_day_count == 0
 
 
-def test_cooling_is_not_judged():
-    """The limit is one of heating; in cooling the return is meant to be cold."""
-    pump = _HeatPump().run(6 * 3600, ret=14, cooling=4200)
+# ---------------------------------------------------------- heating or not
+
+
+@pytest.mark.parametrize("spread,days", [(0.1, 1), (6.0, 1), (0.0, 0), (-0.1, 0), (-5.0, 0)])
+def test_only_a_flow_warmer_than_the_return_is_heating(spread, days):
+    """While cooling or defrosting the flow is the colder of the two."""
+    pump = _HeatPump().run(LONG, ret=15, spread=spread)
+
+    assert pump.pump.cold_return_day_count == days
+
+
+def test_without_a_flow_temperature_nothing_is_judged():
+    reading = _wp(ret=12)
+    del reading["L_temp_flow_is"]
+
+    assert _HeatPump().run(LONG, reading=reading).pump.cold_return_day_count == 0
+
+
+def test_a_flow_temperature_without_metadata_is_not_compared():
+    reading = _wp(ret=12)
+    reading["L_temp_flow_is"] = 18.0
+
+    assert _HeatPump().run(LONG, reading=reading).pump.cold_return_day_count == 0
+
+
+def test_a_defrost_in_between_ends_the_stretch():
+    pump = _HeatPump().run(SHORT, ret=15).run(0, ret=15, spread=-4).run(SHORT, ret=15)
+
     assert pump.pump.cold_return_day_count == 0
 
-    garbage = _HeatPump().run(3600, ret=14, cooling=4.1e-38)  # idle output as the firmware sends it
-    assert garbage.pump.cold_return_day_count == 1
+
+def test_a_summer_of_cooling_raises_nothing():
+    """Return 18 °C, flow 12 °C, all day for weeks - and the cooling output reads 0 for all we know."""
+    pump = _HeatPump(_at(7, 1), step=600).run(21 * DAY, ret=18, spread=-6, cooling=0)
+
+    assert pump.pump.cold_return_days == []
+    assert pump.codes() == []
+
+
+@pytest.mark.parametrize(
+    "cooling,days",
+    [(4200, 0), (WP_COOLING_MIN_W, 0), (WP_COOLING_MIN_W - 1, 1), (4.1e-38, 1)],  # the last: idle output as sent
+)
+def test_a_cooling_output_is_not_judged_either(cooling, days):
+    pump = _HeatPump().run(LONG, ret=14, cooling=cooling)
+
+    assert pump.pump.cold_return_day_count == days
+
+
+def test_a_missing_cooling_output_does_not_stop_the_check():
+    reading = _wp(ret=12)
+    del reading["L_temp_cooler"]
+
+    assert _HeatPump().run(LONG, reading=reading).pump.cold_return_day_count == 1
+
+
+# ------------------------------------------------------ stretches and days
 
 
 def test_a_warm_reading_in_between_ends_the_stretch():
-    pump = _HeatPump().run(20 * 60, ret=15).run(0, ret=20.5).run(20 * 60, ret=15)
+    pump = _HeatPump().run(SHORT, ret=15).run(0, ret=20.5).run(SHORT, ret=15)
 
     assert pump.pump.cold_return_day_count == 0
 
 
 def test_the_compressor_stopping_ends_the_stretch():
-    pump = _HeatPump().run(20 * 60, ret=15).run(0, ret=15, compressor=0).run(20 * 60, ret=15)
+    pump = _HeatPump().run(SHORT, ret=15).run(0, ret=15, compressor=0).run(SHORT, ret=15)
 
     assert pump.pump.cold_return_day_count == 0
 
 
-def test_one_long_stretch_is_one_day():
+def test_one_long_stretch_within_a_day_is_one_day():
     pump = _HeatPump(_at(1, 10, 1)).run(20 * 3600, ret=12)
 
-    assert pump.pump.cold_return_day_count == 1
+    assert pump.pump.cold_return_days == [_day(1, 10)]
 
 
 def test_two_stretches_on_one_day_are_one_day():
     pump = _HeatPump(_at(1, 10, 1)).cold_day().skip(3 * 3600).cold_day()
 
-    assert pump.pump.cold_return_day_count == 1
+    assert pump.pump.cold_return_days == [_day(1, 10)]
 
 
 def test_three_days_within_seven_are_a_notice():
@@ -563,70 +764,74 @@ def test_the_finding_clears_once_the_days_are_a_week_old():
     assert pump.codes() == [HEAT_PUMP_RETURN_COLD]
     pump.to(_at(1, 17)).run(0)  # the first day is out
     assert pump.codes() == []
-    assert pump.pump.cold_return_days == [int(_at(1, 11) // DAY), int(_at(1, 12) // DAY)]
-
-
-def test_a_return_cold_for_days_is_counted_day_by_day():
-    """A compressor that never stops: no single cold start, so it must not hide behind 'one event'."""
-    pump = _HeatPump(_at(1, 10, 12), step=300).run(_at(1, 12, 0, 25) - _at(1, 10, 12), ret=14)
-    assert pump.pump.cold_return_day_count == 2
-    assert pump.codes() == []
-
-    pump.run(0, ret=14)  # 00:30 on the third day
-    assert pump.codes() == [HEAT_PUMP_RETURN_COLD]
+    assert pump.pump.cold_return_days == [_day(1, 11), _day(1, 12)]
 
 
 @pytest.mark.parametrize(
-    "start,end,days",
+    "start,hours,days",
     [
-        ((23, 45), (0, 20), 1),  # 35 minutes across midnight: one stretch, one day
-        ((23, 0), (0, 20), 1),  # only 20 minutes of it on the second day
-        ((23, 0), (0, 29), 1),
-        ((23, 0), (0, 30), 2),  # half an hour on each day
+        ((23, 0), 2, [_day(1, 11)]),  # 23:00 to 01:00: one stretch, one day - the one it reached 2 hours on
+        ((22, 30), 2, [_day(1, 11)]),
+        ((21, 0), 6, [_day(1, 10)]),  # reached at 23:00, goes on until 03:00: still one
+        ((21, 0), 25.9, [_day(1, 10)]),
+        ((21, 0), 26, [_day(1, 10), _day(1, 11)]),  # a further full 24 hours
+        ((23, 0), 26, [_day(1, 11), _day(1, 12)]),
     ],
 )
-def test_a_stretch_across_midnight(start, end, days):
-    begin = _at(1, 10, *start)
-    pump = _HeatPump(begin).run(_at(1, 11, *end) - begin, ret=15)
+def test_a_stretch_across_midnight_is_counted_once(start, hours, days):
+    """Days are UTC days, so midnight falls somewhere in the local night; it must not split a stretch."""
+    pump = _HeatPump(_at(1, 10, *start)).run(hours * 3600, ret=15)
 
-    assert pump.pump.cold_return_day_count == days
+    assert pump.pump.cold_return_days == days
 
 
-def test_the_day_a_stretch_reached_thirty_minutes_counts_even_if_polled_later():
-    """Readings 15 minutes apart: 23:40, 23:55, 00:10 - half an hour was reached on the second day."""
-    pump = _HeatPump(_at(1, 10, 23, 40), step=900).run(1800, ret=15)
+def test_a_return_cold_for_days_counts_again_every_24_hours():
+    """A compressor that never stops is no single cold start: it must still reach three."""
+    begin = _at(1, 10, 12)
+    pump = _HeatPump(begin, step=300).run(COLD + 2 * DAY - 300, ret=14)
+    assert pump.pump.cold_return_days == [_day(1, 10), _day(1, 11)]
+    assert pump.codes() == []
 
-    assert pump.pump.cold_return_days == [int(_at(1, 11) // DAY)]
+    pump.run(0, ret=14)  # two hours and twice 24 hours
+    assert pump.pump.cold_return_days == [_day(1, 10), _day(1, 11), _day(1, 12)]
+    assert pump.codes() == [HEAT_PUMP_RETURN_COLD]
+
+
+def test_the_day_a_stretch_reached_two_hours_counts_even_if_polled_later():
+    """Readings 7 minutes apart from 21:58: two hours are reached at 23:58, the next reading is at 00:04."""
+    pump = _HeatPump(_at(1, 10, 21, 58), step=420).run(COLD + 420, ret=15)
+
+    assert pump.pump.cold_return_days == [_day(1, 10)]
 
 
 def test_a_restart_in_the_middle_of_a_cold_stretch_counts_it_once():
-    pump = _HeatPump(_at(1, 10, 6)).run(40 * 60, ret=15).restart().skip(120).run(40 * 60, ret=15)
+    pump = _HeatPump(_at(1, 10, 6)).run(LONG, ret=15).restart().skip(120).run(LONG, ret=15)
 
-    assert pump.pump.cold_return_day_count == 1
+    assert pump.pump.cold_return_days == [_day(1, 10)]
 
 
 def test_a_restart_does_not_join_two_short_stretches():
-    pump = _HeatPump(_at(1, 10, 6)).run(20 * 60, ret=15).restart().skip(120).run(20 * 60, ret=15)
+    pump = _HeatPump(_at(1, 10, 6)).run(SHORT, ret=15).restart().skip(120).run(SHORT, ret=15)
 
     assert pump.pump.cold_return_day_count == 0
 
 
 def test_a_polling_gap_ends_the_stretch():
-    pump = _HeatPump().run(20 * 60, ret=15).skip(WP_MAX_GAP_SECONDS).run(20 * 60, ret=15)
+    pump = _HeatPump().run(SHORT, ret=15).skip(WP_MAX_GAP_SECONDS).run(SHORT, ret=15)
 
     assert pump.pump.cold_return_day_count == 0
 
 
 @pytest.mark.parametrize("step,days", [(WP_MAX_GAP_SECONDS, 1), (WP_MAX_GAP_SECONDS + 1, 0)])
 def test_readings_up_to_the_gap_limit_apart_are_one_stretch(step, days):
-    pump = _HeatPump(_at(1, 10, 6), step=step).run(3 * 3600, ret=15)
+    pump = _HeatPump(_at(1, 10, 6), step=step).run(2 * COLD, ret=15)
 
     assert pump.pump.cold_return_day_count == days
 
 
 @pytest.mark.parametrize("interval", [10, 30, 60, 300, 600])
 def test_the_return_check_works_at_every_usual_scan_interval(interval):
-    pump = _HeatPump(_at(1, 10, 6), step=interval).run(WP_RETURN_COLD_SECONDS - interval, ret=15)
+    pump = _HeatPump(_at(1, 10, 6), step=interval).run(COLD - interval, ret=15)
     assert pump.pump.cold_return_day_count == 0
 
     pump.run(0, ret=15)
@@ -635,33 +840,30 @@ def test_the_return_check_works_at_every_usual_scan_interval(interval):
 
 def test_bare_values_are_not_judged():
     """Without metadata nothing says how the reading is scaled."""
-    bare = {"L_compressor_act": 0.45, "L_temp_return_is": 12.0, "L_temp_cooler": 0.0}
-    pump = _HeatPump().run(6 * 3600, reading=bare)
+    bare = {"L_compressor_act": 0.45, "L_temp_return_is": 12.0, "L_temp_flow_is": 18.0, "L_temp_cooler": 0.0}
+    pump = _HeatPump().run(3 * LONG, reading=bare)
 
     assert pump.pump.cold_return_day_count == 0
+
+    reading = _wp(ret=12)
+    reading["L_temp_return_is"] = 12.0  # the return alone bare
+    assert _HeatPump().run(LONG, reading=reading).pump.cold_return_day_count == 0
 
 
 @pytest.mark.parametrize("key", ["L_temp_return_is", "L_compressor_act"])
 def test_a_missing_key_means_no_check(key):
     reading = _wp(ret=12)
     del reading[key]
-    pump = _HeatPump().run(6 * 3600, reading=reading)
+    pump = _HeatPump().run(3 * LONG, reading=reading)
 
     assert pump.pump.cold_return_day_count == 0
     assert pump.codes() == []
 
 
-def test_a_missing_cooling_output_is_taken_as_heating():
-    reading = _wp(ret=12)
-    del reading["L_temp_cooler"]
-
-    assert _HeatPump().run(3600, reading=reading).pump.cold_return_day_count == 1
-
-
 def test_a_missing_compressor_reading_ends_the_stretch():
     lost = _wp(ret=15)
     del lost["L_compressor_act"]
-    pump = _HeatPump().run(20 * 60, ret=15).run(0, reading=lost).run(20 * 60, ret=15)
+    pump = _HeatPump().run(SHORT, ret=15).run(0, reading=lost).run(SHORT, ret=15)
 
     assert pump.pump.cold_return_day_count == 0
 
@@ -670,7 +872,7 @@ def test_cold_days_survive_a_restart():
     pump = _HeatPump(_at(1, 10, 6)).cold_day().to(_at(1, 11, 6)).cold_day().to(_at(1, 12, 6)).cold_day()
     restored = pump.restart().run(0)
 
-    assert len(restored.pump.as_dict()["cold_return_days"]) == 3
+    assert restored.pump.as_dict()["cold_return_days"] == [_day(1, 10), _day(1, 11), _day(1, 12)]
     assert restored.codes() == [HEAT_PUMP_RETURN_COLD]
 
 
@@ -678,12 +880,13 @@ def test_diagnosis_reports_the_cold_return():
     diagnosis = Diagnosis(language="de")
     now = _at(1, 10, 6)
     for day in range(3):
-        for minute in range(41):
+        for minute in range(COLD // 60 + 1):
             diagnosis.update({"wp1": _wp(ret=16)}, now + day * DAY + minute * 60, "iso")
 
     (finding,) = _new_findings(diagnosis)
     assert finding["component"] == "wp1" and finding["value"] == 3
     assert finding["message"] == MESSAGES["de"][HEAT_PUMP_RETURN_COLD].format(value=3)
+    assert "2 Stunden" in finding["message"]
 
 
 # -------------------------------------------------------------- short runs
@@ -828,6 +1031,7 @@ def test_messages_in_every_language(language):
         assert text.endswith(marker)
         assert NOTIFICATION_TITLES[language][code]
     assert "20 °C" in MESSAGES[language][HEAT_PUMP_RETURN_COLD]
+    assert {"en": "2 hours", "de": "2 Stunden", "fr": "2 heures"}[language] in MESSAGES[language][HEAT_PUMP_RETURN_COLD]
     for word in {"en": ("pump", "pressure", "air", "sensors", "controller"),
                  "de": ("Pumpe", "druck", "Luft", "Fühler", "Regler"),
                  "fr": ("circulateur", "pression", "air", "sondes", "régulation")}[language]:
@@ -869,5 +1073,6 @@ def test_the_fixtures_have_the_keys_the_checks_read():
     assert solar and all({"L_pump", "L_koll_temp", "mode"} <= set(sk) for sk in solar)
     for fixture in ("api_response_base_csta.json", "api_response_greenmode.json"):
         wp = load_fixture(fixture)["wp1"]
-        assert {"L_compressor_act", "L_temp_return_is", "L_temp_cooler"} <= set(wp)
+        assert {"L_compressor_act", "L_temp_return_is", "L_temp_flow_is", "L_temp_cooler"} <= set(wp)
+        assert wp["L_temp_flow_is"]["factor"] == 1
         assert wp["L_temp_return_is"]["factor"] == 1 and wp["L_temp_cooler"]["unit"] == "W"

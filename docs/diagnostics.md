@@ -27,14 +27,14 @@ firmware actually delivers.
 | **Flame nearly lost** *(experimental)* | The combustion chamber falls below 120 °C during full burn, twice within 7 days. At that point the boiler itself starts a recovery of 12 minutes, and after the third failed recovery it stops with a fault. Usually pellets do not reach the burner | `notice` |
 | **Negative pressure not held** *(experimental)* | During full burn the negative pressure stays more than 5 % below its set point for 90 seconds, three times within 7 days. A boiler that cannot reach its negative pressure ends in a fault: door not closed, boiler fouled, too little fresh air | `notice` |
 | **Pressure sensor stuck** *(experimental)* | The negative pressure reading does not move for 15 minutes while the boiler ignites or burns and the fan runs (Ökofen calls 7 minutes without a change a defective sensor). Only on a sensor that was seen moving before; the finding stays until the reading moves again | `notice` |
-| **Pellet suction takes long** *(experimental)* | From the boiler's log of the day before: a suction run of 13 minutes or more. The boiler gives up a run after 14 minutes and stops with a fault after three of them | `notice` |
-| **Daily filling did not run** *(experimental)* | From the boiler's log of the day before: no suction although the boiler burned for two hours or more, after three days in a row on which it sucked. The Touch fills the hopper once a day at a set time; if that stops, the hopper runs empty | `notice` |
+| **Pellet suction takes long** *(experimental)* | From the boiler's own log: a suction run of 10 minutes or more that is at least twice as long as this boiler's usual run (known after three days with a suction). Three runs that do not fill the hopper end in a fault | `notice` |
+| **Scheduled filling did not run** *(experimental)* | From the boiler's own log: no suction although the boiler burned for two hours or more, after three days in a row on which it sucked at the same time of day (within 20 minutes). A Touch can fill the hopper at a fixed time; if that stops, the hopper runs empty. Boilers that suck on demand show no common time and are not judged | `notice` |
 | **Short cycling** | Burner starts per day and minutes per start (7-day average). Reference: 1-3 starts a day, about an hour or more per start. Notice from >10 starts or <60 min, inefficient from >15 starts or <30 min | `notice`, `inefficient` |
 | **Flow temperature not reached** | A heating circuit stays more than 5 K below its set point for 4 hours with the pump running. Where exactly one buffer (or, without a buffer, one boiler or heat pump) feeds the circuits (a buffer next to a heat pump does not count: the heat pump can feed the circuits directly), its temperature over the last hours tells where to look: at or above the set point, the heat is lost on the way (mixer, pump, air, or a flow sensor that reads too low); nearer to the flow than to the set point, the source falls short or the heating curve asks for too much. In between, and where the source is not certain, no cause is named | `warning` |
 | **Outside sensor in the sun** | Readings above 45 °C or jumps of more than 6 K within an hour, on 3 days within a month | `notice` |
 | **Heat pump cycling** *(experimental)* | Compressor starts per day and minutes per run. Reference: Fraunhofer field test, 90 % of systems below ~15 starts a day; runs under 6-10 min cost efficiency | `notice`, `inefficient` |
-| **Heat pump return too cold** *(experimental)* | While the compressor runs, the return temperature stays below 20 °C for 30 minutes without a break, on 3 days within 7. Ökofen gives 20 °C as the minimum return temperature of the GreenFOX in heating; a single cold start after a power cut does not count. Needs firmware that sends metadata and readings no more than 15 minutes apart | `notice` |
-| **Solar circuit without function** *(experimental)* | The pump of a solar circuit was not seen running for 14 days, counted from March to October. A Swiss field study found 16 % of small solar systems without any function, unnoticed for months; the weather alone stops a system for 7 to 9 days at most. Only time with readings counts, so a pause of Home Assistant raises nothing, and a circuit that is switched off is not judged. Check pump, pressure, air in the circuit, sensors and the controller | `notice` |
+| **Heat pump return too cold** *(experimental)* | While the compressor runs and the heat pump heats (flow warmer than return, so cooling and defrosting are left out), the return temperature stays below 20 °C for 2 hours without a break, on 3 days within 7. Ökofen gives 20 °C as the minimum return temperature of the GreenFOX in heating. A cold start after a power cut or a system warming up in the morning does not count; a return that stays cold counts once and then once more for every further 24 hours. Needs firmware that sends metadata and readings no more than 15 minutes apart | `notice` |
+| **Solar circuit without function** *(experimental)* | No pump of the solar circuits was seen running for 14 days, counted from March to October. With several circuits the finding only comes when all of them stood still: a second store on the same collector can go without heat for weeks. A Swiss field study found 16 % of small solar systems without any function, unnoticed for months. Its rule is an alarm after 14 days without a temperature difference between flow and return of the solar circuit; a simulation for three sites in the Swiss lowlands gave 7 to 9 days as the longest standstill from the weather alone. The check here looks at the pump instead, as the controller reports flow and return only with a heat meter. Only time with readings counts, so a pause of Home Assistant raises nothing; time with the collector at 90 °C or more is not counted either (stagnation: the store is full), which also means a dead pump under a collector that overheats every day is not found. A circuit that is switched off is not judged. Check pump, pressure, air in the circuit, sensors and the controller | `notice` |
 | **Boiler messages and faults** | Every message (`error_1` ... `error_5`) and every fault state is logged permanently. A message with a number from Ökofen's fault list comes with a short explanation in English, German or French: what it means and what you can check yourself, for example *ignition*: pellets in the store? ignition tube and burner plate clean? | `warning`, `fault` |
 
 Checks whose values your firmware does not send are skipped silently. The three combustion checks
@@ -45,9 +45,10 @@ readings no more than 15 minutes apart: with a longer scan interval they do not 
 
 Once a day, shortly after midnight, the integration asks the Touch for its log of the day before
 (`log_yesterday`): one line per minute with values the regular interface does not report, such as
-whether the igniter, the suction turbine and the cleaning motor ran. That is one extra request a
-day. From it come the exact length of every ignition, every suction run with its time, and the
-calculated ash. The three entities below appear after the first log has arrived (the integration
+whether the igniter, the suction turbine and the cleaning motor ran. That is normally one extra request a
+day (a failed one is repeated up to twice). From it come the exact length of every ignition, every suction run with its time, and the
+calculated ash. The figures are those of the day before; when no log has arrived for more than
+two days they show nothing rather than old values. The three entities below appear after the first log has arrived (the integration
 reloads itself once for that). A Touch that does not offer the log is asked once per start of
 Home Assistant and left alone after that; nothing changes for it.
 
@@ -62,7 +63,7 @@ named differently, the figure that needs it stays empty.
 | `binary_sensor.<name>_diagnosis_problem` | `on` when you should act (`cleaning_soon` or worse). Perfect for notifications and dashboard badges |
 | `sensor.<name>_pe1_suctions_yesterday` | Pellet suction runs of the day before, from the boiler's own log (experimental). Attributes: `date`, `times`, `longest_minutes`, `total_minutes`, `cleanings` |
 | `sensor.<name>_pe1_igniter_minutes_yesterday` | Minutes the igniter was on the day before (experimental). Attributes: `date`, `ignitions`, `failed`, `average_minutes`, `longest_minutes` |
-| `sensor.<name>_pe1_ash_fill` | Ash in the ash box as the boiler calculates it, in kg (experimental) |
+| `sensor.<name>_pe1_ash_fill` | Ash in the ash box as the boiler counts it, in kg (experimental). The boiler starts its count anew when the box is emptied; a drop of half a kilo or more from one day to the next is taken as that. Attributes: `date`, `emptied` (day of the last drop seen), `per_day` (kg a day since then) |
 | `sensor.<name>_last_message` / `_message_count` | Permanent log of boiler messages with time, code, the explanation (`advice`) and the last 20 entries, survives restarts and the recorder purge |
 | `sensor.<name>_pe1_flue_gas_index` | Flue-gas fan at full load in % of normal (100 % = clean) |
 | `sensor.<name>_pe1_burner_starts_per_day` / `_burner_runtime_per_start` | Cycling figures, 7-day average |
@@ -188,16 +189,16 @@ too cold for the pump to run), `source_below_buffer_temp` and `source_below_dhw_
 `legionella_protection`, `demand_on` / `demand_off`, `mode_off` and `check_alarm`. The full list is
 in [`state_bits.py`](../custom_components/oekofen_pellematic_compact/state_bits.py).
 
-Get a notification when a heating circuit waits for a source that is too cold for more than half an hour:
+Get a notification when a heating circuit has been off for a day because it is warm enough outside:
 
 ```yaml
-alias: Heating circuit waits for heat
+alias: Heating circuit off, warm outside
 triggers:
   - trigger: template
     value_template: >
-      {{ 'source_below_pump_release' in
+      {{ 'above_heating_limit' in
          (state_attr('sensor.pellematic_hk1_l_state', 'flags') or []) }}
-    for: "00:30:00"
+    for: "24:00:00"
 actions:
   - action: notify.notify
     data:
@@ -208,7 +209,9 @@ actions:
 ```
 
 The bit tables come from Ökofen's "HomeAutomation Interface V2.08" (2016) and were checked against
-real responses. Only some of the bits have been seen set on a real installation so far, and bits
+real responses. Only 19 of the 77 bits have been seen set on a real installation so far (`above_heating_limit` is
+one of them); for the others the German and French texts are translations of the English list, not
+the wording of the Touch, and bits
 Ökofen added later are not decoded: a state can therefore have more parts in `L_statetext` than
 there are flags. The boiler, heat pump, circulation and Smart PV are not covered.
 

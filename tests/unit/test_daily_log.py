@@ -1,7 +1,7 @@
 """The boiler's own log of a day (`daily_log.py`) and how the diagnosis fetches it.
 
 `tests/fixtures/log_yesterday_2026_12_05.csv` is a real `log_yesterday` response
-of a Pellematic Condens on Touch V4.02b: 1438 minutes, six ignitions, one
+of a Pellematic Condens on Touch V4.02b: 1437 minutes of one day, six ignitions, one
 suction run of four minutes at 18:19.
 """
 
@@ -21,7 +21,8 @@ from custom_components.oekofen_pellematic_compact.daily_log import (
     FULL_DAY_MINUTES,
     KEEP_DAYS,
     SUCTION_LONG,
-    SUCTION_LONG_MINUTES,
+    SUCTION_LONG_FACTOR,
+    SUCTION_LONG_MIN_MINUTES,
     DailyLogHealth,
     boilers,
     parse,
@@ -29,6 +30,7 @@ from custom_components.oekofen_pellematic_compact.daily_log import (
 )
 from custom_components.oekofen_pellematic_compact.diagnosis import (
     LOG_MAX_ATTEMPTS,
+    LOG_RELOAD_DELAY_SECONDS,
     MESSAGES,
     NOTIFICATION_TITLES,
     Diagnosis,
@@ -78,7 +80,7 @@ def test_summary_of_the_real_day():
     summary = summarize(*parse(REAL), "pe1")
 
     assert summary["date"] == "2026-12-05"
-    assert summary["minutes"] == 1438
+    assert summary["minutes"] == 1437  # the 1438th line already belongs to the next day
     assert summary["ignitions"] == 6 and summary["ignitions_failed"] == 0
     assert summary["ignition_minutes"] == [27, 16, 21, 17, 27, 14]
     assert summary["ignition_average"] == 20.3 and summary["ignition_longest"] == 27
@@ -138,6 +140,35 @@ def test_an_ignition_that_does_not_reach_softstart_failed():
     assert summary["ignition_minutes"] == [30, 12]
 
 
+def test_an_ignition_interrupted_by_a_suction_is_one_ignition_and_no_failure():
+    """The hopper ran empty while igniting: the boiler sucks and ignites anew."""
+    states = [99] * 5 + [2] * 6 + [7] * 4 + [99] * 2 + [2] * 15 + [3] * 3 + [4] * 20 + [99] * 5
+    summary = summarize(*parse(_log(states)), "pe1")
+
+    assert summary["ignitions"] == 1 and summary["ignitions_failed"] == 0
+    assert summary["ignition_minutes"] == [15]
+
+
+def test_an_ignition_that_goes_straight_to_full_burn_succeeded():
+    summary = summarize(*parse(_log([99] * 5 + [2] * 9 + [4] * 20 + [99] * 5)), "pe1")
+
+    assert summary["ignitions"] == 1 and summary["ignitions_failed"] == 0
+
+
+def test_lines_of_the_neighbouring_day_are_left_out():
+    """The real file ends with a line of the next day."""
+    text = _log([4] * 3, day="04.12.2026") + "\n".join(_log([99] * 50).splitlines()[1:]) + "\n"
+    summary = summarize(*parse(text), "pe1")
+
+    assert summary["date"] == "2026-12-05" and summary["minutes"] == 50 and summary["burn_minutes"] == 0
+    assert summarize(*parse(REAL), "pe1")["minutes"] == 1437
+
+
+@pytest.mark.parametrize("day", ["05.12.2026", "2026-12-05", "05/12/2026"])
+def test_date_formats(day):
+    assert summarize(*parse(_log([99] * 20, day=day)), "pe1")["date"] == "2026-12-05"
+
+
 def test_an_ignition_cut_off_by_midnight_counts_but_has_no_length():
     states = [2] * 8 + [3] * 3 + [4] * 20 + [99] * 5 + [2] * 6
     summary = summarize(*parse(_log(states)), "pe1")
@@ -181,14 +212,40 @@ def test_a_normal_day_raises_nothing():
     assert _codes(_health(REAL)) == []
 
 
-@pytest.mark.parametrize("length,found", [(SUCTION_LONG_MINUTES - 1, False), (SUCTION_LONG_MINUTES, True), (14, True)])
-def test_a_long_suction_run(length, found):
-    health = _health(_day(suctions=((1000, length),)))
+def _usual_then(longest, usual=4, days=3):
+    before = [_day(day=f"{d:02d}.12.2026", suctions=((1000, usual),)) for d in range(5 - days, 5)]
+    return _health(*before, _day(suctions=((1000, longest),)))
+
+
+@pytest.mark.parametrize(
+    "longest,usual,found",
+    [
+        (SUCTION_LONG_MIN_MINUTES, 4, True),
+        (SUCTION_LONG_MIN_MINUTES - 1, 4, False),  # never called long below ten minutes
+        (13, 13, False),  # a boiler that always sucks for 13 minutes
+        (25, 13, False),
+        (13 * SUCTION_LONG_FACTOR, 13, True),
+        (14, 5, True),
+    ],
+)
+def test_a_suction_run_much_longer_than_usual(longest, usual, found):
+    health = _usual_then(longest, usual)
 
     assert (SUCTION_LONG in _codes(health)) is found
     if found:
         (finding,) = health.findings()
-        assert finding["value"] == length and finding["status"] == "notice" and finding["experimental"] is True
+        assert finding["value"] == longest and finding["status"] == "notice" and finding["experimental"] is True
+
+
+def test_a_long_run_is_not_judged_before_the_usual_is_known():
+    assert _codes(_usual_then(14, days=2)) == []
+    assert _codes(_health(_day(suctions=((1000, 14),)))) == []
+
+
+def test_the_usual_run_is_the_median_so_one_odd_day_does_not_move_it():
+    days = [_day(day=f"{d:02d}.12.2026", suctions=((1000, n),)) for d, n in ((2, 4), (3, 30), (4, 4))]
+
+    assert SUCTION_LONG in _codes(_health(*days, _day(suctions=((1000, 10),))))
 
 
 def _days_then(last, usual=3):
@@ -201,6 +258,25 @@ def test_no_suction_after_days_with_suction_is_a_missed_filling():
 
     (finding,) = health.findings()
     assert finding["code"] == DAILY_FILL_MISSED and finding["value"] == "2026-12-05"
+
+
+def test_a_boiler_that_sucks_on_demand_has_no_schedule_to_miss():
+    """Suction at a different time each day: filled when empty, not by the clock."""
+    days = [_day(day=f"{d:02d}.12.2026", suctions=((start, 4),)) for d, start in ((2, 400), (3, 1000), (4, 700))]
+
+    assert _codes(_health(*days, _day(suctions=()))) == []
+
+
+def test_the_same_time_may_differ_by_some_minutes_and_other_runs_do_not_matter():
+    days = [
+        _day(day="02.12.2026", suctions=((300, 4), (1040, 4))),
+        _day(day="03.12.2026", suctions=((1055, 4),)),
+        _day(day="04.12.2026", suctions=((1025, 4), (1300, 4))),
+    ]
+    assert DAILY_FILL_MISSED in _codes(_health(*days, _day(suctions=())))
+
+    days[2] = _day(day="04.12.2026", suctions=((1070, 4),))  # half an hour off the first day
+    assert _codes(_health(*days, _day(suctions=()))) == []
 
 
 def test_missed_filling_needs_the_usual_days_before():
@@ -240,16 +316,18 @@ def test_a_log_without_the_turbine_column_is_no_missed_filling():
 
 @pytest.mark.parametrize("today,found", [(date(2026, 12, 6), True), (date(2026, 12, 7), True), (date(2026, 12, 8), False)])
 def test_a_finding_lives_as_long_as_its_log_is_fresh(today, found):
-    health = _health(_day(suctions=((1000, 14),)), today=today)
+    health = _usual_then(14)
+    health.set_today(today)
 
     assert bool(health.findings()) is found
+    assert bool(health.current) is found  # the entities show nothing either once the log is old
 
 
 def test_without_a_date_of_today_nothing_is_raised():
-    health = DailyLogHealth()
-    health.add(summarize(*parse(_day(suctions=((1000, 14),))), "pe1"))
+    health = _usual_then(14)
+    health._today = None
 
-    assert health.findings() == []
+    assert health.findings() == [] and health.current == {}
 
 
 def test_the_same_day_twice_is_kept_once_and_only_two_weeks_are_kept():
@@ -260,6 +338,29 @@ def test_the_same_day_twice_is_kept_once_and_only_two_weeks_are_kept():
     assert len(health.days) == KEEP_DAYS
     assert [day["date"] for day in health.days][-2:] == ["2026-11-23", "2026-11-24"]
     assert DailyLogHealth(health.as_dict()).days == health.days
+
+
+def _ash_days(*amounts, start=1):
+    health = DailyLogHealth()
+    for offset, amount in enumerate(amounts):
+        text = _log([99] * 30, day=f"{start + offset:02d}.12.2026", ash=str(amount).replace(".", ","))
+        health.add(summarize(*parse(text), "pe1"))
+    return health
+
+
+def test_a_drop_of_the_ash_count_is_the_box_being_emptied():
+    health = _ash_days(4.0, 4.3, 4.6, 0.1, 0.4)
+
+    assert health.ash_emptied == "2026-12-04"
+    assert health.ash_per_day == 0.3  # since it was emptied
+    assert DailyLogHealth(health.as_dict()).ash_emptied == "2026-12-04"
+
+
+def test_ash_rate_without_an_emptying_and_with_too_little_to_tell():
+    assert _ash_days(2.0, 2.1, 2.3).ash_per_day == 0.15 and _ash_days(2.0, 2.1, 2.3).ash_emptied is None
+    assert _ash_days(2.0).ash_per_day is None
+    assert _ash_days(2.0, 1.8).ash_emptied is None  # less than half a kilo is no emptying
+    assert _ash_days(2.0, 1.8).ash_per_day is None
 
 
 def test_stored_garbage_does_not_raise():
@@ -276,12 +377,14 @@ def test_diagnosis_takes_the_log_and_reports_per_boiler():
     diagnosis = Diagnosis({}, "de")
 
     assert diagnosis.add_daily_log(HELP_PAGE) is False
+    for d in (2, 3, 4):
+        assert diagnosis.add_daily_log(_day(day=f"{d:02d}.12.2026")) is True
     assert diagnosis.add_daily_log(_day(suctions=((1000, 14),))) is True
     diagnosis.update({}, 0.0, "2026-12-06T08:00:00+01:00")
 
     (finding,) = diagnosis.findings()
     assert finding["component"] == "pe1" and finding["code"] == SUCTION_LONG
-    assert finding["message"].startswith("Ein Sauglauf hat gestern 14 min gedauert")
+    assert finding["message"].startswith("Ein Sauglauf hat 14 min gedauert, deutlich länger als")
     assert Diagnosis(diagnosis.as_dict(), "de").daily_logs["pe1"].latest["suction_longest"] == 14
 
 
@@ -308,6 +411,9 @@ def test_texts_and_titles_in_every_language(language):
         (" http://10.0.0.5:4321/pw12/ ", "http://10.0.0.5:4321/pw12/log_yesterday"),
         ("http://10.0.0.5:4321/pw12", "http://10.0.0.5:4321/pw12/log_yesterday"),
         ("http://10.0.0.5:4321/install/all", "http://10.0.0.5:4321/install/log_yesterday"),
+        ("http://10.0.0.5:4321/pw12/all/", "http://10.0.0.5:4321/pw12/log_yesterday"),
+        ("http://10.0.0.5:4321/pw12/ALL?", "http://10.0.0.5:4321/pw12/log_yesterday"),
+        ("http://10.0.0.5:4321/small", "http://10.0.0.5:4321/small/log_yesterday"),
     ],
 )
 def test_log_url(configured, expected):
@@ -351,12 +457,39 @@ def test_the_log_is_fetched_once_a_day():
 def test_the_first_log_reloads_the_entry_so_its_entities_appear():
     monitor, hub, hass, tick = _monitor(_day())
     tick("2026-12-06T08:00:00")
-    hass.config_entries.async_schedule_reload.assert_called_once_with("entry")
+    hass.loop.call_later.assert_called_once_with(
+        LOG_RELOAD_DELAY_SECONDS, hass.config_entries.async_schedule_reload, "entry"
+    )
 
     hub.fetch_daily_log.return_value = _day(day="06.12.2026")
     tick("2026-12-07T08:00:00")
     assert hub.fetch_daily_log.await_count == 2
-    hass.config_entries.async_schedule_reload.assert_called_once()
+    hass.loop.call_later.assert_called_once()
+
+
+def test_a_boiler_whose_clock_is_behind_is_asked_again():
+    """At ten past midnight it still hands out the day before yesterday."""
+    monitor, hub, hass, tick = _monitor(_day(day="04.12.2026"))
+
+    tick("2026-12-06T00:10:00")
+    assert monitor._log_done_day is None
+
+    hub.fetch_daily_log.return_value = _day()
+    monitor._log_last_attempt -= 3600
+    tick("2026-12-06T01:10:00")
+    tick("2026-12-06T02:10:00")
+    assert hub.fetch_daily_log.await_count == 2
+    assert monitor.diagnosis.daily_logs["pe1"].latest["date"] == "2026-12-05"
+
+
+def test_one_file_holds_every_boiler_so_a_boiler_that_is_gone_does_not_cause_requests():
+    held = Diagnosis({}, "en")
+    held.add_daily_log(_day())
+    held.daily_logs["pe2"] = DailyLogHealth({"days": [{"date": "2026-11-01"}]})
+    monitor, hub, hass, tick = _monitor(_day(), stored=held.as_dict())
+
+    tick("2026-12-06T08:00:00")
+    assert hub.fetch_daily_log.await_count == 0
 
 
 def test_not_right_after_midnight():
@@ -387,7 +520,7 @@ def test_a_touch_without_the_log_is_asked_once():
 
     assert hub.fetch_daily_log.await_count == 1
     assert monitor.diagnosis.daily_logs == {}
-    hass.config_entries.async_schedule_reload.assert_not_called()
+    hass.loop.call_later.assert_not_called()
 
 
 def test_a_failed_request_is_repeated_later_but_not_endlessly():
@@ -414,6 +547,9 @@ def test_an_unreadable_answer_changes_nothing():
 
     assert monitor.diagnosis.daily_logs == {} and monitor._log_unsupported is False
     monitor._save_soon.assert_not_called()
+    monitor._log_last_attempt -= 3600
+    tick("2026-12-06T10:00:00")
+    assert hub.fetch_daily_log.await_count == 1  # not again today: the answer will be the same
 
 
 def test_a_monitor_that_was_not_started_fetches_nothing():
@@ -451,6 +587,49 @@ def test_the_hub_fetches_the_log_under_its_rate_limit():
     asyncio.run(run())
 
 
+def test_the_log_request_waits_for_a_poll_that_is_under_way():
+    from custom_components.oekofen_pellematic_compact import PellematicHub
+
+    async def run():
+        hass = MagicMock()
+        order = []
+
+        async def job(function, *args):
+            name = getattr(function, "__name__", "fetch_log")  # the log request is patched in tests
+            order.append(f"start {name}")
+            await asyncio.sleep(0.05)
+            order.append(f"end {name}")
+            return {"pe1": {}} if name == "fetch_data" else "csv"
+
+        hass.async_add_executor_job = job
+        hub = PellematicHub(hass, "Pellematic", "http://10.0.0.5:4321/pw12/all", 30)
+        hub._min_fetch_interval = 0.0
+        await asyncio.gather(hub.fetch_pellematic_data(), hub.fetch_daily_log())
+        assert order == ["start fetch_data", "end fetch_data", "start fetch_log", "end fetch_log"]
+
+    asyncio.run(run())
+
+
+def test_a_started_monitor_fetches_and_a_stopped_one_cancels():
+    async def run():
+        hass = MagicMock()
+        hass.config.language = "en"
+        hub = MagicMock()
+        hub.data = {}
+        with patch("homeassistant.helpers.storage.Store") as store:
+            store.return_value.async_load = AsyncMock(return_value=None)
+            store.return_value.async_save = AsyncMock()
+            monitor = DiagnosisMonitor(hass, hub, "entry", "Pellematic", notify=False)
+            assert monitor._log_enabled is False
+            await monitor.async_start()
+            assert monitor._log_enabled is True
+            monitor._log_task = MagicMock(done=lambda: False)
+            await monitor.async_stop()
+            monitor._log_task.cancel.assert_called_once()
+
+    asyncio.run(run())
+
+
 def _entities(diagnosis):
     from custom_components.oekofen_pellematic_compact.diagnosis_entities import create_diagnosis_sensors
 
@@ -465,6 +644,7 @@ def test_log_entities_exist_once_a_log_is_there():
 
     diagnosis = Diagnosis({}, "en")
     diagnosis.add_daily_log(REAL)
+    diagnosis.update({}, 0.0, "2026-12-06T08:00:00+01:00")
     entities = _entities(diagnosis)
 
     suctions = entities["sensor.pellematic_pe1_suctions_yesterday"]
@@ -477,7 +657,13 @@ def test_log_entities_exist_once_a_log_is_there():
     assert igniter.native_value == 122
     assert igniter.extra_state_attributes["ignitions"] == 6
     assert igniter.extra_state_attributes["average_minutes"] == 20.3
-    assert entities["sensor.pellematic_pe1_ash_fill"].native_value == 2.1
+    ash = entities["sensor.pellematic_pe1_ash_fill"]
+    assert ash.native_value == 2.1
+    assert ash.extra_state_attributes == {"date": "2026-12-05", "emptied": None, "per_day": None, "experimental": True}
+
+    diagnosis.update({}, 0.0, "2026-12-09T08:00:00+01:00")  # no log for days
+    assert suctions.native_value is None and igniter.native_value is None and ash.native_value is None
+    assert suctions.extra_state_attributes["date"] is None
 
 
 def test_no_ash_entity_without_the_ash_column():

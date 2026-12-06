@@ -25,13 +25,21 @@ firmware, so every figure is worked out only from the columns that are there.
 
 Findings (both experimental, no real case seen yet):
 
-* A suction run of 13 minutes or more. The boiler gives up a cycle after 14
-  minutes and raises fault 5043 after three of them (Ökofen fault list PE781);
-  the installation seen needs 4 minutes.
-* No suction on a day the boiler burned, after days on which it always sucked.
-  The Touch fills the hopper once a day at a set time, together with the
-  cleaning; one owner's schedule stopped unnoticed until the hopper ran empty
-  (discussion #194).
+* A suction run at least twice as long as this boiler's usual one, and at
+  least 10 minutes. The fault list (PE781) raises fault 5043 after three
+  suction cycles of 14 minutes that did not fill the hopper; the installation
+  seen needs 4 minutes. The length of a cycle is a setting (one manual gives
+  13 minutes as the factory value), so a fixed number of minutes would be
+  wrong for boilers that always suck that long: the yardstick is the boiler's
+  own usual run.
+* No suction on a day the boiler burned, after three days on which it sucked
+  at the same time of day. A Touch can be set to fill the hopper at a fixed
+  time; one owner's schedule stopped unnoticed until the hopper ran empty
+  (discussion #194). Boilers that suck on demand show no common time and are
+  not judged.
+
+The ash figure is the boiler's own count (`Ashfill`). A drop from one day to
+the next is taken as the box having been emptied.
 
 Plain Python, no Home Assistant imports.
 """
@@ -48,34 +56,39 @@ DAILY_FILL_MISSED = "daily_fill_missed"
 STATE_IGNITION = 2
 STATE_SOFTSTART = 3
 STATE_FULL_BURN = 4
+STATE_SUCTION = 7
 
 MIN_COLUMNS = 10
 FULL_DAY_MINUTES = 1200  # fewer lines: the Touch was off for part of the day
-SUCTION_LONG_MINUTES = 13  # the boiler aborts a cycle after 14
+SUCTION_LONG_MIN_MINUTES = 10  # shorter is never called long
+SUCTION_LONG_FACTOR = 2  # times the usual longest run of this boiler
+SUCTION_USUAL_DAYS = 3  # earlier days with a suction needed to know what is usual
 FILL_MIN_BURN_MINUTES = 120  # a day with less burning needs no pellets
-FILL_USUAL_DAYS = 3  # days in a row with a suction before a day without counts
+FILL_USUAL_DAYS = 3  # days in a row with a suction at the same time before a day without counts
+FILL_SAME_TIME_MINUTES = 20  # how far apart "the same time of day" may be
+ASH_EMPTIED_DROP_KG = 0.5  # the count fell by this much: the box was emptied
 MAX_AGE_DAYS = 2  # a finding lives as long as the log it comes from is this fresh
 KEEP_DAYS = 14
 
 MESSAGES = {
     "en": {
-        SUCTION_LONG: "A pellet suction run took {value} min yesterday - the boiler gives up after 14 and stops with a fault after three such runs. Check the store, the suction hoses and the hopper (experimental)",
-        DAILY_FILL_MISSED: "No pellet suction on {value} although the boiler burned - the daily filling did not run. Check its time on the Touch before the hopper runs empty (experimental)",
+        SUCTION_LONG: "A pellet suction run took {value} min, much longer than usual for this boiler - three runs that do not fill the hopper end in a fault. Check the store, the suction hoses and the hopper (experimental)",
+        DAILY_FILL_MISSED: "No pellet suction on {value} although the boiler burned and had sucked at the same time on the days before - check the filling time on the Touch before the hopper runs empty (experimental)",
     },
     "de": {
-        SUCTION_LONG: "Ein Sauglauf hat gestern {value} min gedauert - nach 14 bricht der Kessel ab, nach drei solchen Läufen geht er in Störung. Lager, Saugschläuche und Zwischenbehälter prüfen (experimentell)",
-        DAILY_FILL_MISSED: "Am {value} wurde nicht gesaugt, obwohl der Kessel gebrannt hat - die tägliche Befüllung ist ausgefallen. Die Uhrzeit am Touch prüfen, bevor der Zwischenbehälter leerläuft (experimentell)",
+        SUCTION_LONG: "Ein Sauglauf hat {value} min gedauert, deutlich länger als bei diesem Kessel üblich - drei Läufe, die den Zwischenbehälter nicht füllen, enden in einer Störung. Lager, Saugschläuche und Zwischenbehälter prüfen (experimentell)",
+        DAILY_FILL_MISSED: "Am {value} wurde nicht gesaugt, obwohl der Kessel gebrannt hat und an den Tagen davor zur selben Zeit gesaugt hatte - die Befüllzeit am Touch prüfen, bevor der Zwischenbehälter leerläuft (experimentell)",
     },
     "fr": {
-        SUCTION_LONG: "Une aspiration de granulés a duré {value} min hier - la chaudière abandonne après 14 et se met en défaut après trois aspirations de ce genre. Vérifier le silo, les tuyaux d'aspiration et la trémie (expérimental)",
-        DAILY_FILL_MISSED: "Aucune aspiration de granulés le {value} alors que la chaudière a fonctionné - le remplissage quotidien n'a pas eu lieu. Vérifier son heure sur le Touch avant que la trémie ne se vide (expérimental)",
+        SUCTION_LONG: "Une aspiration de granulés a duré {value} min, bien plus que d'habitude pour cette chaudière - trois aspirations qui ne remplissent pas la trémie finissent en défaut. Vérifier le silo, les tuyaux d'aspiration et la trémie (expérimental)",
+        DAILY_FILL_MISSED: "Aucune aspiration de granulés le {value} alors que la chaudière a fonctionné et aspirait à la même heure les jours précédents - vérifier l'heure de remplissage sur le Touch avant que la trémie ne se vide (expérimental)",
     },
 }
 
 NOTIFICATION_TITLES = {
-    "en": {SUCTION_LONG: "Pellet suction takes long", DAILY_FILL_MISSED: "Daily filling did not run"},
-    "de": {SUCTION_LONG: "Saugen dauert lange", DAILY_FILL_MISSED: "Tägliche Befüllung ausgefallen"},
-    "fr": {SUCTION_LONG: "Aspiration longue", DAILY_FILL_MISSED: "Remplissage quotidien manqué"},
+    "en": {SUCTION_LONG: "Pellet suction takes long", DAILY_FILL_MISSED: "Scheduled filling did not run"},
+    "de": {SUCTION_LONG: "Saugen dauert lange", DAILY_FILL_MISSED: "Geplante Befüllung ausgefallen"},
+    "fr": {SUCTION_LONG: "Aspiration longue", DAILY_FILL_MISSED: "Remplissage programmé manqué"},
 }
 
 _UNIT_RE = re.compile(r"\[.*?\]")
@@ -116,10 +129,22 @@ def parse(text: Any) -> Optional[tuple[list[str], list[list[str]]]]:
     return (columns, rows) if rows else None
 
 
+_DATE_FORMATS = ("%d.%m.%Y", "%Y-%m-%d", "%d/%m/%Y")  # only the first was seen
+
+
 def _day(cell: str) -> Optional[date]:
+    for pattern in _DATE_FORMATS:
+        try:
+            return datetime.strptime(cell.strip(), pattern).date()
+        except ValueError:
+            continue
+    return None
+
+
+def _minute_of_day(clock: str) -> Optional[int]:
     try:
-        return datetime.strptime(cell.strip(), "%d.%m.%Y").date()
-    except ValueError:
+        return int(clock[:2]) * 60 + int(clock[3:5])
+    except (TypeError, ValueError):
         return None
 
 
@@ -145,9 +170,16 @@ def summarize(columns: list[str], rows: list[list[str]], boiler: str) -> Optiona
     """What one boiler did on the day of the log, `None` without its state column.
 
     A figure whose column is missing is `None`. One line is taken as one
-    minute. A run that touches the first or the last line of the day is cut
-    off, so its length is not known: it counts as a run but not for a length.
+    minute. The file can hold a line or two of the neighbouring day; only the
+    day most lines belong to is looked at. An ignition that touches the first
+    or the last line of the day is cut off, so its length is not known: it
+    counts as an ignition but not for a length. An ignition that a suction run
+    interrupts is not an ignition of its own and no failure: the boiler ignites
+    anew once the hopper is full (as in `HeaterHealth._track_ignition`).
     """
+    dates = [_day(row[0]) for row in rows]
+    day = max(set(dates), key=dates.count)
+    rows = [row for row, row_day in zip(rows, dates) if row_day == day]
 
     def column(*names: str) -> Optional[list[Optional[float]]]:
         for name in names:
@@ -167,20 +199,24 @@ def summarize(columns: list[str], rows: list[list[str]], boiler: str) -> Optiona
         return run[0] > 0 and run[0] + run[1] - 1 < last
 
     summary: dict[str, Any] = {
-        "date": _day(rows[0][0]).isoformat(),
+        "date": day.isoformat(),
         "minutes": len(rows),
         "burn_minutes": sum(1 for state in states if state in (STATE_SOFTSTART, STATE_FULL_BURN)),
     }
 
     ignitions = _runs([state == STATE_IGNITION for state in states])
-    lengths, failed = [], 0
+    lengths, failed, interrupted = [], 0, 0
     for run in ignitions:
         if not whole(run):
             continue
+        after = states[run[0] + run[1]]
+        if after == STATE_SUCTION:
+            interrupted += 1
+            continue
         lengths.append(run[1])
-        if states[run[0] + run[1]] != STATE_SOFTSTART:
+        if after not in (STATE_SOFTSTART, STATE_FULL_BURN):
             failed += 1
-    summary["ignitions"] = len(ignitions)
+    summary["ignitions"] = len(ignitions) - interrupted
     summary["ignitions_failed"] = failed
     summary["ignition_minutes"] = lengths
     summary["ignition_average"] = round(sum(lengths) / len(lengths), 1) if lengths else None
@@ -214,10 +250,11 @@ class DailyLogHealth:
 
     def __init__(self, stored: Optional[dict] = None) -> None:
         self.days: list[dict] = list((stored or {}).get("days", []))
+        self.ash_emptied: Optional[str] = (stored or {}).get("ash_emptied")  # day the count dropped
         self._today: Optional[date] = None
 
     def as_dict(self) -> dict:
-        return {"days": self.days}
+        return {"days": self.days, "ash_emptied": self.ash_emptied}
 
     @property
     def latest(self) -> Optional[dict]:
@@ -229,6 +266,32 @@ class DailyLogHealth:
         self.days.append(summary)
         self.days.sort(key=lambda day: day.get("date") or "")
         del self.days[:-KEEP_DAYS]
+        index = self.days.index(summary)
+        before = self.days[index - 1].get("ash_kg") if index else None
+        ash = summary.get("ash_kg")
+        if before is not None and ash is not None and ash <= before - ASH_EMPTIED_DROP_KG:
+            if (self.ash_emptied or "") < summary["date"]:
+                self.ash_emptied = summary["date"]
+
+    @property
+    def current(self) -> dict:
+        """The latest day while it is fresh enough to be shown as the day before, else nothing."""
+        day = self.latest
+        return day if day is not None and self._fresh(day) else {}
+
+    @property
+    def ash_per_day(self) -> Optional[float]:
+        """kg of ash a day since the box was emptied (or over the days kept)."""
+        days = [
+            d for d in self.days
+            if d.get("ash_kg") is not None and (self.ash_emptied or "") <= (d.get("date") or "")
+        ]
+        try:
+            span = (date.fromisoformat(days[-1]["date"]) - date.fromisoformat(days[0]["date"])).days
+        except (IndexError, KeyError, TypeError, ValueError):
+            return None
+        gained = days[-1]["ash_kg"] - days[0]["ash_kg"]
+        return round(gained / span, 2) if span > 0 and gained >= 0 else None
 
     def set_today(self, today: date) -> None:
         self._today = today
@@ -256,16 +319,36 @@ class DailyLogHealth:
         # The usual days have to be the days right before, not weeks ago.
         try:
             first = date.fromisoformat(before[0]["date"])
-            return date.fromisoformat(day["date"]) - first == timedelta(days=FILL_USUAL_DAYS)
+            if date.fromisoformat(day["date"]) - first != timedelta(days=FILL_USUAL_DAYS):
+                return False
         except (KeyError, TypeError, ValueError):
             return False
+        # A filling by the clock shows as a suction at the same time on each of
+        # those days. A boiler that sucks when its hopper is empty has no such time.
+        clocks = [
+            [m for m in map(_minute_of_day, d.get("suction_times") or []) if m is not None] for d in before
+        ]
+        return any(
+            all(any(abs(other - start) <= FILL_SAME_TIME_MINUTES for other in times) for times in clocks[1:])
+            for start in clocks[0]
+        )
+
+    def _suction_long(self) -> bool:
+        day = self.latest
+        longest = day.get("suction_longest") or 0
+        usual = sorted(
+            d["suction_longest"] for d in self.days[:-1] if (d.get("suctions") or 0) > 0 and d.get("suction_longest")
+        )
+        if longest < SUCTION_LONG_MIN_MINUTES or len(usual) < SUCTION_USUAL_DAYS:
+            return False
+        return longest >= SUCTION_LONG_FACTOR * usual[len(usual) // 2]
 
     def findings(self) -> list[dict]:
         day = self.latest
         if day is None or not self._fresh(day):
             return []
         found = []
-        if (day.get("suction_longest") or 0) >= SUCTION_LONG_MINUTES:
+        if self._suction_long():
             found.append(
                 {"code": SUCTION_LONG, "status": "notice", "value": day["suction_longest"], "experimental": True}
             )
