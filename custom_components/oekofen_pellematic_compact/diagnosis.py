@@ -43,6 +43,33 @@ events. Reference values:
   short itself; in between both lose their part and no cause is named.
 * Heat pump (experimental): 90 % of the Fraunhofer field test stayed below ~15
   compressor starts a day; runs shorter than ~6-10 min cost efficiency (BWP).
+* Heat pump return too cold (experimental): the GreenFOX data sheet gives a
+  minimum return temperature of 20 °C in heating, and the fault list has
+  message 1023 "min. return temperature undershot". What is counted here are
+  the days before that message: the return (`L_temp_return_is`) below 20 °C
+  for 30 minutes without a break while the compressor runs
+  (`L_compressor_act` above 0), on 3 days within 7. The 20 °C are published;
+  the 30 minutes and the 3 days are chosen, so that a cold start after a power
+  cut or a summer break does not alarm. Readings with a cooling output
+  (`L_temp_cooler`, a power in W despite its name) are left out: the limit is
+  one of heating. No real event has been seen yet. Fraunhofer ("WP-QS im
+  Bestand") recommends showing compressor runs under 10 minutes separately;
+  their number and share over 7 days are figures only, no finding. A run is
+  what was seen from compressor on to off with readings no more than 15
+  minutes apart.
+* Solar circuit without function (experimental): on-site checks of 344 small
+  systems in Switzerland found 16 % without any function, unnoticed for months
+  because the main heater covers the demand (BFE/EnergieSchweiz, function
+  control of solar thermal systems, 2017). The rule tested there is an alarm
+  after 14 days without operation; the longest standstill the weather alone
+  produced in their simulation was 7 to 9 days. Operation here is the pump of
+  the circuit (`sk.L_pump` above 0 %): the report compares flow and return of
+  the solar circuit, which the API only has where a heat meter is fitted. The
+  14 days are published. Chosen: March to October only (in winter two weeks
+  without sun on the collector are weather), only time that was watched counts
+  (readings up to an hour apart), more than a day without readings starts the
+  count anew, and a circuit switched off or without a collector reading is
+  not judged.
 * Heating curve (experimental, figures only, no finding): the controller sets
   `flow set = room set + offset + slope * (room set - outdoor)`, so slope and
   offset can be read back from the set points alone. One installation over a
@@ -226,6 +253,18 @@ WP_STARTS_INEFFICIENT = 30
 WP_RUNTIME_NOTICE_MIN = 10
 WP_RUNTIME_INEFFICIENT_MIN = 6
 MAX_CYCLE_SECONDS = 24 * 3600
+WP_MAX_GAP_SECONDS = COMBUSTION_MAX_GAP_SECONDS  # readings further apart are not taken as one run
+WP_SHORT_RUN_SECONDS = 600  # Fraunhofer WP-QS: show runs under 10 minutes separately
+WP_RETURN_MIN_C = 20  # GreenFOX data sheet: minimum return temperature in heating
+WP_RETURN_COLD_SECONDS = 1800  # below it for this long without a break, compressor running
+WP_RETURN_COLD_DAYS = 3  # days on which that happened, within WINDOW_DAYS
+WP_COOLING_MIN_W = 100  # cooling output from which a reading is not one of heating
+
+# Solar circuit (experimental): BFE function control, alarm after 14 days without operation
+SOLAR_IDLE_DAYS = 14
+SOLAR_SEASON_MONTHS = range(3, 11)  # March to October
+SOLAR_MAX_SAMPLE_SECONDS = 3600  # readings up to this far apart count as watched time
+SOLAR_RESTART_GAP_SECONDS = DAY  # unwatched for longer: the pump may well have run, start over
 
 HISTORY_SIZE = 50
 SEEN_KEYS_SIZE = 200
@@ -273,7 +312,9 @@ FLOW_CAUSE_ON_THE_WAY = "heat_not_arriving"
 FLOW_CAUSE_SOURCE = "source_too_cold"
 OUTSIDE_SENSOR_SUN = "outside_sensor_sun"
 HEAT_PUMP_SHORT_CYCLING = "heat_pump_short_cycling"
-NO_MESSAGES = "no_messages"  # text of the last-message sensor before the first one
+HEAT_PUMP_RETURN_COLD = "heat_pump_return_cold"
+SOLAR_IDLE = "solar_idle"
+NO_MESSAGES ="no_messages"  # text of the last-message sensor before the first one
 
 CURVE_LEARNING = "learning"
 CURVE_DETERMINED = "determined"
@@ -301,6 +342,8 @@ MESSAGES = {
         OUTSIDE_SENSOR_SUN: "Outside sensor implausible on {value} days (sun?) - shade it or move it to the north side",
         HEAT_PUMP_SHORT_CYCLING: "Compressor cycling ({value}) - check flow rate, buffer and heating curve (experimental)",
         NO_MESSAGES: "No messages",
+        SOLAR_IDLE: "Solar circuit without operation for {value} days (pump not seen running) - check pump, system pressure, air in the circuit, sensors and the controller settings (experimental)",
+        HEAT_PUMP_RETURN_COLD: "Heat pump return below 20 °C for 30 minutes or more while the compressor ran, on {value} of the last 7 days - Ökofen gives 20 °C as the minimum return temperature: check flow rate, buffer and setback (experimental)",
     },
     "de": {
         FAULT: "Kessel in Störung: {value}",
@@ -318,6 +361,8 @@ MESSAGES = {
         OUTSIDE_SENSOR_SUN: "Außenfühler an {value} Tagen unplausibel (Sonne?) - beschatten oder an die Nordseite versetzen",
         HEAT_PUMP_SHORT_CYCLING: "Verdichter taktet ({value}) - Durchfluss, Puffer und Heizkurve prüfen (experimentell)",
         NO_MESSAGES: "Keine Meldungen",
+        SOLAR_IDLE: "Solarkreis seit {value} Tagen ohne Betrieb (Pumpe lief in dieser Zeit nie) - Pumpe, Anlagendruck, Luft im Kreis, Fühler und Einstellungen am Regler prüfen (experimentell)",
+        HEAT_PUMP_RETURN_COLD: "Rücklauf der Wärmepumpe an {value} der letzten 7 Tage bei laufendem Verdichter 30 Minuten oder länger unter 20 °C - Ökofen nennt 20 °C als Mindest-Rücklauftemperatur: Durchfluss, Puffer und Absenkung prüfen (experimentell)",
     },
     "fr": {
         FAULT: "Chaudière en défaut : {value}",
@@ -335,6 +380,8 @@ MESSAGES = {
         OUTSIDE_SENSOR_SUN: "Sonde extérieure incohérente {value} jours (soleil ?) - l'ombrager ou la déplacer au nord",
         HEAT_PUMP_SHORT_CYCLING: "Cycles courts du compresseur ({value}) - vérifier débit, ballon et courbe (expérimental)",
         NO_MESSAGES: "Aucun message",
+        SOLAR_IDLE: "Circuit solaire sans fonctionnement depuis {value} jours (le circulateur n'a jamais tourné) - vérifier le circulateur, la pression, la présence d'air, les sondes et les réglages de la régulation (expérimental)",
+        HEAT_PUMP_RETURN_COLD: "Retour de la pompe à chaleur sous 20 °C pendant 30 minutes ou plus, compresseur en marche, {value} des 7 derniers jours - Ökofen indique 20 °C comme température de retour minimale : vérifier le débit, le ballon tampon et l'abaissement (expérimental)",
     },
 }
 
@@ -377,6 +424,8 @@ NOTIFICATION_TITLES = {
         FLOW_TEMPERATURE_LOW: "Flow temperature too low",
         OUTSIDE_SENSOR_SUN: "Outside sensor in the sun",
         HEAT_PUMP_SHORT_CYCLING: "Heat pump short cycling",
+        SOLAR_IDLE: "Solar circuit not running",
+        HEAT_PUMP_RETURN_COLD: "Heat pump return too cold",
     },
     "de": {
         FAULT: "Störung",
@@ -393,6 +442,8 @@ NOTIFICATION_TITLES = {
         FLOW_TEMPERATURE_LOW: "Vorlauf zu niedrig",
         OUTSIDE_SENSOR_SUN: "Außenfühler in der Sonne",
         HEAT_PUMP_SHORT_CYCLING: "Wärmepumpe taktet",
+        SOLAR_IDLE: "Solaranlage ohne Betrieb",
+        HEAT_PUMP_RETURN_COLD: "Rücklauf der Wärmepumpe zu kalt",
     },
     "fr": {
         FAULT: "Défaut",
@@ -409,6 +460,8 @@ NOTIFICATION_TITLES = {
         FLOW_TEMPERATURE_LOW: "Température de départ trop basse",
         OUTSIDE_SENSOR_SUN: "Sonde extérieure au soleil",
         HEAT_PUMP_SHORT_CYCLING: "Cycles courts de la pompe à chaleur",
+        SOLAR_IDLE: "Circuit solaire à l'arrêt",
+        HEAT_PUMP_RETURN_COLD: "Retour de la pompe à chaleur trop froid",
     },
 }
 
@@ -1703,18 +1756,32 @@ class AmbientHealth:
 
 
 class HeatPumpHealth:
-    """Heat pump (`wp1`, ...): compressor cycling. Experimental."""
+    """Heat pump (`wp1`, ...): compressor cycling, return too cold. Experimental."""
 
     def __init__(self, stored: Optional[dict] = None) -> None:
         stored = stored or {}
         self.cycling = CounterRate(stored.get("cycling"))
         self.cycle_avg: Optional[float] = stored.get("cycle_avg")
+        # Runs seen from start to end, per day: [day, runs, of those under 10 minutes]
+        self.run_days: list[list[int]] = stored.get("run_days", [])
+        # Days on which the return stayed too cold for half an hour. Counting
+        # days rather than events is what makes a restart of Home Assistant in
+        # the middle of such a stretch harmless: the day is there or it is not.
+        self.cold_return_days: list[int] = stored.get("cold_return_days", [])
         self._running_since: Optional[float] = None
+        self._run_watched = False  # no polling gap since the start of the current run
         self._was_running: Optional[bool] = None
+        self._cold_since: Optional[float] = None
+        self._last_update: Optional[float] = None  # last reading with a compressor value
         self._now = 0.0
 
     def as_dict(self) -> dict:
-        return {"cycling": self.cycling.snapshots, "cycle_avg": self.cycle_avg}
+        return {
+            "cycling": self.cycling.snapshots,
+            "cycle_avg": self.cycle_avg,
+            "run_days": self.run_days,
+            "cold_return_days": self.cold_return_days,
+        }
 
     @property
     def starts_per_day(self) -> Optional[float]:
@@ -1724,15 +1791,46 @@ class HeatPumpHealth:
     def starts_per_day_display(self) -> Optional[float]:
         return _rate(self.cycling.deltas(self._now, MIN_DISPLAY_DAYS))
 
+    def _in_window(self, day: int) -> bool:
+        return 0 <= int(self._now // DAY) - day < WINDOW_DAYS
+
+    @property
+    def run_count(self) -> int:
+        """Compressor runs seen from start to end within the last WINDOW_DAYS days."""
+        return sum(runs for day, runs, _ in self.run_days if self._in_window(day))
+
+    @property
+    def short_run_count(self) -> int:
+        """Those of them that lasted less than 10 minutes."""
+        return sum(short for day, _, short in self.run_days if self._in_window(day))
+
+    @property
+    def short_run_share(self) -> Optional[float]:
+        """Share of the short runs in all runs, in %; None before the first run."""
+        runs = self.run_count
+        return round(100.0 * self.short_run_count / runs, 1) if runs else None
+
+    @property
+    def cold_return_day_count(self) -> int:
+        return sum(1 for day in self.cold_return_days if self._in_window(day))
+
     def update(self, wp: dict, now: float) -> None:
         self._now = now
         self.cycling.update(now, _number(wp.get("L_activation_count")))
+        self.run_days = [entry for entry in self.run_days if self._in_window(entry[0])]
+        self.cold_return_days = [day for day in self.cold_return_days if self._in_window(day)]
         compressor = _number(wp.get("L_compressor_act"))
         if compressor is None:
+            self._cold_since = None
             return
+        previous, self._last_update = self._last_update, now
+        gap = previous is None or not 0 < now - previous <= WP_MAX_GAP_SECONDS
         running = compressor > 0
         if running and self._was_running is False:
             self._running_since = now
+            self._run_watched = not gap  # after a gap the start lies somewhere in it
+        elif running and gap:
+            self._run_watched = False
         elif not running and self._running_since is not None:
             seconds = now - self._running_since
             self._running_since = None
@@ -1744,9 +1842,65 @@ class HeatPumpHealth:
                     else self.cycle_avg + IGNITION_AVG_ALPHA * (minutes - self.cycle_avg),
                     1,
                 )
+                if self._run_watched and not gap:
+                    self._count_run(seconds, now)
         self._was_running = running
+        self._track_return(wp, running, gap, now)
+
+    def _count_run(self, seconds: float, now: float) -> None:
+        today = int(now // DAY)
+        if not self.run_days or self.run_days[-1][0] != today:
+            self.run_days.append([today, 0, 0])
+        self.run_days[-1][1] += 1
+        if seconds < WP_SHORT_RUN_SECONDS:
+            self.run_days[-1][2] += 1
+
+    def _track_return(self, wp: dict, running: bool, gap: bool, now: float) -> None:
+        """Note the days on which the return stayed below its minimum while heating.
+
+        The GreenFOX data sheet asks for a return of at least 20 °C; below it
+        the controller ends up with message 1023. Only judged on responses with
+        metadata, with the compressor running and no cooling output. A stretch
+        ends with a warmer reading, the compressor off, a missing reading or a
+        polling gap. It counts for the day on which it reached 30 minutes, and
+        for a later day once it has lasted 30 minutes of that day as well.
+        """
+        raw = wp.get("L_temp_return_is")
+        temperature = _number(raw) if _has_metadata(raw) else None
+        cooling = (_number(wp.get("L_temp_cooler")) or 0.0) >= WP_COOLING_MIN_W
+        cold = (
+            running
+            and not cooling
+            and temperature is not None
+            and 0 < temperature < WP_RETURN_MIN_C  # 0 and below is no water temperature
+        )
+        if not cold:
+            self._cold_since = None
+            return
+        if gap or self._cold_since is None:
+            self._cold_since = now
+            return
+        reached = self._cold_since + WP_RETURN_COLD_SECONDS
+        if now < reached:
+            return
+        today = int(now // DAY)
+        days = {int(reached // DAY)}
+        if now - today * DAY >= WP_RETURN_COLD_SECONDS:
+            days.add(today)
+        for day in sorted(days):
+            if day not in self.cold_return_days and self._in_window(day):
+                self.cold_return_days.append(day)
 
     def findings(self) -> list[dict]:
+        return self._cycling_findings() + self._return_findings()
+
+    def _return_findings(self) -> list[dict]:
+        days = self.cold_return_day_count
+        if days < WP_RETURN_COLD_DAYS:
+            return []
+        return [_finding(HEAT_PUMP_RETURN_COLD, STATUS_NOTICE, days, experimental=True)]
+
+    def _cycling_findings(self) -> list[dict]:
         starts, runtime = self.starts_per_day, self.cycle_avg
         status = None
         if (starts or 0) > WP_STARTS_INEFFICIENT or (
@@ -1763,6 +1917,63 @@ class HeatPumpHealth:
         if runtime is not None:
             parts.append(f"{runtime:.0f} min/run")
         return [_finding(HEAT_PUMP_SHORT_CYCLING, status, ", ".join(parts), experimental=True)]
+
+
+class SolarHealth:
+    """Solar circuit (`sk1`, ...): a pump that has not run for two weeks. Experimental.
+
+    Counts the time the circuit was watched without its pump running, from
+    March to October. Time without readings is not counted (nobody saw whether
+    the pump ran), and after more than a day without readings the count starts
+    anew. A circuit that is switched off, or has no pump or collector reading,
+    is not judged. The pump state needs no scaling, so bare values will do.
+    """
+
+    def __init__(self, stored: Optional[dict] = None) -> None:
+        stored = stored or {}
+        self.idle_seconds: float = stored.get("idle_seconds", 0.0)
+        # Persisted, so the time Home Assistant was down is seen as the gap it is.
+        self._last_update: Optional[float] = stored.get("last_update")
+
+    def as_dict(self) -> dict:
+        return {"idle_seconds": self.idle_seconds, "last_update": self._last_update}
+
+    @staticmethod
+    def in_season(now: float) -> bool:
+        """March to October, by the UTC date like every other day count here."""
+        return datetime.fromtimestamp(now, timezone.utc).month in SOLAR_SEASON_MONTHS
+
+    @property
+    def idle_days(self) -> int:
+        return int(self.idle_seconds // DAY)
+
+    def update(self, sk: dict, now: float) -> None:
+        pump = _number(sk.get("L_pump"))
+        judged = (
+            pump is not None
+            and _number(sk.get("L_koll_temp")) is not None
+            and _is_on(sk.get("mode")) is not False
+            and self.in_season(now)
+        )
+        if not judged:
+            self.idle_seconds, self._last_update = 0.0, None
+            return
+        previous, self._last_update = self._last_update, now
+        if pump > 0:
+            self.idle_seconds = 0.0
+            return
+        if previous is None:
+            return
+        gap = now - previous
+        if not 0 <= gap <= SOLAR_RESTART_GAP_SECONDS:
+            self.idle_seconds = 0.0
+        elif gap <= SOLAR_MAX_SAMPLE_SECONDS:
+            self.idle_seconds += gap
+
+    def findings(self) -> list[dict]:
+        if self.idle_seconds < SOLAR_IDLE_DAYS * DAY:
+            return []
+        return [_finding(SOLAR_IDLE, STATUS_NOTICE, self.idle_days, experimental=True)]
 
 
 class MessageLog:
@@ -1851,6 +2062,7 @@ class Diagnosis:
         self.heaters = {n: HeaterHealth(d) for n, d in stored.get("heaters", {}).items()}
         self.heat_pumps = {n: HeatPumpHealth(d) for n, d in stored.get("heat_pumps", {}).items()}
         self.ambient = AmbientHealth(stored.get("ambient"))
+        self.solar = {n: SolarHealth(d) for n, d in stored.get("solar", {}).items()}
         self.circuits: dict[str, CircuitHealth] = {}
         self.curves = {n: CurveHealth(d) for n, d in stored.get("curves", {}).items()}
         self.has_ambient = False
@@ -1880,6 +2092,7 @@ class Diagnosis:
             "ambient": self.ambient.as_dict(),
             "curves": {n: c.as_dict() for n, c in self.curves.items()},
             "daily_logs": {n: log.as_dict() for n, log in self.daily_logs.items()},
+            "solar": {n: s.as_dict() for n, s in self.solar.items()},
             "announced": sorted(self._announced),
         }
 
@@ -1910,9 +2123,13 @@ class Diagnosis:
                     self.curve(name).update(values, ambient, source, now)
             elif re.fullmatch(r"wp\d+", name):
                 self.heat_pump(name).update(values, now)
+            elif re.fullmatch(r"sk\d+", name):
+                self.solar.setdefault(name, SolarHealth()).update(values, now)
             elif name == "system":
                 self.has_ambient = "L_ambient" in values
                 self.ambient.update(values, now)
+        if data:  # a circuit that is gone from the response takes its finding with it
+            self.solar = {n: s for n, s in self.solar.items() if isinstance(data.get(n), dict)}
 
         try:
             today = datetime.fromisoformat(now_iso).date()
@@ -1933,6 +2150,8 @@ class Diagnosis:
             found += [dict(f, component=name) for f in circuit.findings()]
         for name, pump in self.heat_pumps.items():
             found += [dict(f, component=name) for f in pump.findings()]
+        for name, solar in self.solar.items():
+            found += [dict(f, component=name) for f in solar.findings()]
         if self.has_ambient:
             found += [dict(f, component="system") for f in self.ambient.findings()]
         for name, log in self.daily_logs.items():

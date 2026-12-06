@@ -328,7 +328,12 @@ def create_diagnosis_sensors(hub_name, hub, device_info, monitor: DiagnosisMonit
             entities.append(DiagnosisValueSensor(
                 *args, name, "compressor_runtime_per_cycle",
                 value=lambda d, p=pump: p(d).cycle_avg,
-                attributes=lambda d: {"experimental": True},
+                attributes=lambda d, p=pump: {
+                    "experimental": True,
+                    "runs_last_7_days": p(d).run_count,
+                    "short_runs_last_7_days": p(d).short_run_count,
+                    "short_run_share": p(d).short_run_share,
+                },
                 unit=UnitOfTime.MINUTES, icon="mdi:timer-outline",
                 device_class=SensorDeviceClass.DURATION,
             ))
