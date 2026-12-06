@@ -711,6 +711,13 @@ sections:
         const ignCol = ia.average && ia.reference && ia.average > ia.reference * 1.5 ? '#FFA726' : null;
         const fgv = fg ? parseFloat(fg.state) : NaN;
         const fgCol = fgv > 115 ? '#EF5350' : fgv > 108 ? '#FFA726' : null;
+        const ash = S('sensor.pellematic_pe1_ash_fill'), suc = S('sensor.pellematic_pe1_suctions_yesterday'), igm = S('sensor.pellematic_pe1_igniter_minutes_yesterday');
+        const has = (s) => s && !isNaN(parseFloat(s.state));
+        const day = (iso) => iso ? iso.split('-').reverse().slice(0, 2).join('.') + '.' : '';
+        const aa = ash ? ash.attributes : {}, sa = suc ? suc.attributes : {}, ga = igm ? igm.attributes : {};
+        const logTiles = (has(ash) ? kpi('mdi:delete-variant', 'Asche', fmt(parseFloat(ash.state),1) + ' kg', aa.per_day != null ? `+${fmt(aa.per_day,2)} kg/Tag${aa.emptied ? ' · geleert ' + day(aa.emptied) : ''}` : (aa.emptied ? 'geleert ' + day(aa.emptied) : 'laut Kessel · ' + day(aa.date))) : '')
+          + (has(suc) ? kpi('mdi:vacuum-outline', 'Saugen gestern', fmt(parseFloat(suc.state),0) + ' ×', (sa.times || []).length ? `${sa.times.join(', ')} · längster ${fmt(sa.longest_minutes,0)} min` : 'kein Sauglauf', parseFloat(suc.state) === 0 ? '#FFA726' : null) : '')
+          + (has(igm) ? kpi('mdi:fire-alert', 'Zünder gestern', fmt(parseFloat(igm.state),0) + ' min', ga.ignitions != null ? `${ga.ignitions} Zündungen · Ø ${fmt(ga.average_minutes,1)} min${ga.failed ? ' · ' + ga.failed + ' fehlgeschlagen' : ''}` : '', ga.failed ? '#EF5350' : null) : '');
         return `<div style="text-align:left">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
             <div style="width:38px;height:38px;border-radius:12px;background:${mix(c,18)};display:flex;align-items:center;justify-content:center"><ha-icon icon="${ic}" style="--mdc-icon-size:22px;color:${c}"></ha-icon></div>
@@ -723,6 +730,7 @@ sections:
             ${kpi('mdi:wrench-clock', 'Seit Wartung', fmt(parseFloat(fl && fl.state),0) + ' h', fl && fl.attributes.days != null ? `Volllast · ${fl.attributes.days} Tage` : 'Volllast')}
             ${kpi('mdi:counter', 'Brenner gesamt', fmt(n('sensor.pellematic_pe1_l_runtime'),0) + ' h', `${fmt(n('sensor.pellematic_pe1_l_starts'),0)} Starts`)}
             ${kpi('mdi:message-alert-outline', 'Meldungen', fmt(n('sensor.pellematic_message_count'),0), n('sensor.pellematic_system_l_errors') > 0 ? 'Fehler aktiv' : 'keine Fehler aktiv')}
+            ${logTiles}
           </div></div>`;
         ]]]
     styles:
