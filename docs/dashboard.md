@@ -66,4 +66,4 @@ example `'Kessel'`, `'Puffer'`, `'Vorlauf'`), so search and replace translates t
 - **Protect the controls** from children on a wall tablet: hide the controls section behind an
   `input_boolean` and unlock it with a code from an `input_text` and a small automation.
 - **Notifications**: the diagnostics module fires events and creates persistent notifications;
-  see [Automations](../README.md#automations).
+  see [Automations](diagnostics.md#automations).
