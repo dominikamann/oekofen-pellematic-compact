@@ -110,20 +110,10 @@ Setup, the full YAML and a phone view: **[docs/dashboard.md](docs/dashboard.md)*
 
 ## More values: heating curve, burner settings, ash level
 
-The standard JSON interface leaves a lot out: the heating curve and heating limits, the
-burner hysteresis and minimum runtimes, the ash box level, and more. It turns out the
-Pelletronic Touch can expose them - a `json.properties` file on a USB stick in the Touch
-adds about **90 additional values** to `/all?`, and no firmware change is needed.
-
-Since v4 builds all entities from the API, the extra values appear in Home Assistant after
-a reload of the integration - no changes to this integration required.
-
-➡️ **[How to set it up: Discussion #194](https://github.com/dominikamann/oekofen-pellematic-compact/discussions/194)** (thanks to @zakx for working this out
-and sharing the file!)
-
-Two things to keep in mind: use **read-only `L_` keys only** - a key without the `L_` prefix
-becomes writable over the network, protected only by the short JSON password - and the file
-is tested on Touch V4.02b, so check your own `/all?` output afterwards.
+A `json.properties` file on a USB stick in the Pelletronic Touch adds about **90 values** the
+standard interface leaves out (heating curve, burner settings, ash level), with no firmware
+change. Use **read-only `L_` keys only**: other keys become writable over the network.
+Setup and details: **[docs/more-values.md](docs/more-values.md)**
 
 ## Entity names and language
 
@@ -142,25 +132,9 @@ After a firmware update or a new JSON password, open the integration and choose
 
 ## Tips: derived sensors
 
-The integration exposes the raw sensors needed to derive your own values — for example pellet consumption in kg (`sensor.pellematic_pe1_storage_fill_today`, `sensor.pellematic_pe1_storage_fill_yesterday`, `sensor.pellematic_pe1_l_storage_fill`). Anything that's a fixed-constant calculation on top of those (gas-equivalent volume, CO₂ avoided, cost per day, ...) is best done as a Home Assistant **Template Helper** so you can pick the constants that match your pellet quality and local gas tariff.
-
-### Converting kg of pellets to m³ of natural gas (equivalent energy)
-
-1. Go to **Settings → Devices & services → Helpers → Create helper → Template → Template a sensor**.
-2. Use the formula below. Adjust the two constants to match your situation:
-   - Pellet heating value: ~4.8 kWh/kg for ENplus A1, ~4.6 kWh/kg for ENplus A2
-   - Natural gas heating value (Hi): ~10.0 kWh/m³ in most of Europe (check your local supplier)
-
-```jinja
-{% set kg = states('sensor.pellematic_pe1_storage_fill_today') | float(0) %}
-{% set pellet_kwh_per_kg = 4.8 %}
-{% set gas_kwh_per_m3   = 10.0 %}
-{{ (kg * pellet_kwh_per_kg / gas_kwh_per_m3) | round(2) }}
-```
-
-Set unit of measurement to `m³` and device class to `Gas` so the result shows up in the HA Energy dashboard.
-
-> Why not ship this as a built-in entity? Pellet energy density varies by grade and natural-gas Wobbe Index varies by country — hard-coding the constants would be wrong for many users. The helper keeps the choice in your hands.
+Gas-equivalent volume, CO₂ avoided or cost per day are best built as Template Helpers on top
+of the pellet sensors, with constants that match your pellets and tariff. Example with the
+formula for m³ of natural gas: **[docs/derived-sensors.md](docs/derived-sensors.md)**
 
 ## Support and contributing
 
