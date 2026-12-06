@@ -31,6 +31,8 @@ events. Reference values:
   the stuck sensor are chosen from that, not published. No real event of any of
   the three has been seen yet, so all are marked experimental.
 * Boiler messages are explained by their number in `fault_codes.py`.
+* The boiler's own log of a day is read once a day (`daily_log.py`, with its
+  two findings and their sources).
 * Flow below its set point: the temperature of the source tells where to look.
   One installation (boiler without buffer, mixed circuit, discussion #207): set
   point 50-56 °C, flow 42-46 °C all day, the boiler 5-10 K above the set point
@@ -70,10 +72,12 @@ import logging
 import math
 import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
-from .const import DOMAIN, get_api_value
+from . import daily_log
+from .const import DOMAIN, get_api_value, is_api_usage_page
+from .daily_log import DailyLogHealth
 from .fault_codes import explain
 
 _LOGGER = logging.getLogger(__name__)
@@ -407,6 +411,15 @@ NOTIFICATION_TITLES = {
         HEAT_PUMP_SHORT_CYCLING: "Cycles courts de la pompe à chaleur",
     },
 }
+
+# The findings of the daily log bring their texts along.
+for _language in MESSAGES:
+    MESSAGES[_language].update(daily_log.MESSAGES[_language])
+    NOTIFICATION_TITLES[_language].update(daily_log.NOTIFICATION_TITLES[_language])
+
+LOG_FETCH_AFTER_MINUTES = 10  # past midnight, so the boiler has closed the day
+LOG_MAX_ATTEMPTS = 3  # a day
+LOG_RETRY_SECONDS = 900
 
 _MESSAGE_RE = re.compile(
     r"^\s*(?P<time>\d{2}-\d{2}-\d{4} \d{2}:\d{2}:\d{2})\s*\|(?P<text>.*?)(?:\[(?P<code>\d+)\])?\s*$",
@@ -1842,7 +1855,22 @@ class Diagnosis:
         self.curves = {n: CurveHealth(d) for n, d in stored.get("curves", {}).items()}
         self.has_ambient = False
         self._state_texts: dict[str, str] = {}
+        self.daily_logs = {n: DailyLogHealth(d) for n, d in stored.get("daily_logs", {}).items()}
         self._announced: set[str] = set(stored.get("announced", []))
+
+    def add_daily_log(self, text: Any) -> bool:
+        """Take in the boiler's log of a day; False if the text is no such log."""
+        parsed = daily_log.parse(text)
+        if parsed is None:
+            return False
+        columns, rows = parsed
+        found = False
+        for name in daily_log.boilers(columns):
+            summary = daily_log.summarize(columns, rows, name)
+            if summary is not None:
+                self.daily_logs.setdefault(name, DailyLogHealth()).add(summary)
+                found = True
+        return found
 
     def as_dict(self) -> dict:
         return {
@@ -1851,6 +1879,7 @@ class Diagnosis:
             "heat_pumps": {n: h.as_dict() for n, h in self.heat_pumps.items()},
             "ambient": self.ambient.as_dict(),
             "curves": {n: c.as_dict() for n, c in self.curves.items()},
+            "daily_logs": {n: log.as_dict() for n, log in self.daily_logs.items()},
             "announced": sorted(self._announced),
         }
 
@@ -1885,6 +1914,14 @@ class Diagnosis:
                 self.has_ambient = "L_ambient" in values
                 self.ambient.update(values, now)
 
+        try:
+            today = datetime.fromisoformat(now_iso).date()
+        except (TypeError, ValueError):
+            today = None
+        for log in self.daily_logs.values():
+            if today is not None:
+                log.set_today(today)
+
         new_messages = self.messages.update(data.get("error"), self.heaters, self._state_texts, now_iso)
         return new_messages, self._finding_changes()
 
@@ -1898,6 +1935,8 @@ class Diagnosis:
             found += [dict(f, component=name) for f in pump.findings()]
         if self.has_ambient:
             found += [dict(f, component="system") for f in self.ambient.findings()]
+        for name, log in self.daily_logs.items():
+            found += [dict(f, component=name) for f in log.findings()]
         texts = MESSAGES[self.language]
         for f in found:
             f["message"] = self._flow_message(f) or texts[f["code"]].format(value=f["value"])
@@ -1994,17 +2033,26 @@ class DiagnosisMonitor:
         self._history_task = None
         self._curve_history_task = None
         self._history_ready = False  # set once the entities exist (async_load_history)
+        # Daily log: fetched once a day, only on a started monitor.
+        self._log_enabled = False
+        self._log_unsupported = False  # this Touch answered with its help page
+        self._log_done_day: Optional[str] = None
+        self._log_attempt_day: Optional[str] = None
+        self._log_attempts = 0
+        self._log_last_attempt = 0.0
+        self._log_task = None
 
     async def async_start(self) -> None:
         stored = await self._store.async_load()
         self.diagnosis = Diagnosis(stored, self._hass.config.language)
+        self._log_enabled = True
         self._hub.async_add_pellematic_sensor(self._handle_update)
         if self._hub.data:
             self._handle_update()  # the hub pre-fetched: no need to wait a poll
 
     async def async_stop(self) -> None:
         self._hub.async_remove_pellematic_sensor(self._handle_update)
-        for task in (self._history_task, self._curve_history_task):
+        for task in (self._history_task, self._curve_history_task, self._log_task):
             if task and not task.done():
                 task.cancel()
         await self._store.async_save(self.diagnosis.as_dict())
@@ -2049,6 +2097,57 @@ class DiagnosisMonitor:
         if messages or changes or time.monotonic() - self._last_save >= SAVE_INTERVAL_SECONDS:
             self._save_soon()
         self._seed_curves_if_needed()
+        self._fetch_log_if_due(dt_util.as_local(now))
+
+    def _fetch_log_if_due(self, local_now: datetime) -> None:
+        """Ask the boiler for yesterday's log once a day.
+
+        A log already held for yesterday is not asked for again after a
+        restart. A failed request is repeated after a quarter of an hour, three
+        times a day at most; a Touch that answers with its help page has no
+        log and is left alone until the next start.
+        """
+        if not self._log_enabled or self._log_unsupported or (self._log_task and not self._log_task.done()):
+            return
+        today = local_now.date()
+        if self._log_attempt_day != today.isoformat():
+            self._log_attempt_day, self._log_attempts = today.isoformat(), 0
+        yesterday = (today - timedelta(days=1)).isoformat()
+        have = [log.latest["date"] for log in self.diagnosis.daily_logs.values() if log.latest]
+        if (
+            self._log_done_day == today.isoformat()
+            or (have and min(have) >= yesterday)
+            or local_now.hour * 60 + local_now.minute < LOG_FETCH_AFTER_MINUTES
+            or self._log_attempts >= LOG_MAX_ATTEMPTS
+            or time.monotonic() - self._log_last_attempt < LOG_RETRY_SECONDS and self._log_attempts
+        ):
+            return
+        self._log_attempts += 1
+        self._log_last_attempt = time.monotonic()
+        self._log_task = self._hass.async_create_background_task(
+            self._async_fetch_log(today.isoformat()), f"{DOMAIN} diagnosis daily log"
+        )
+
+    async def _async_fetch_log(self, today: str) -> None:
+        try:
+            text = await self._hub.fetch_daily_log()
+        except Exception:  # noqa: BLE001 - the log is a bonus, the poll goes on
+            _LOGGER.debug("Ökofen %s: daily log not available", self._hub_name, exc_info=True)
+            return
+        if is_api_usage_page(text):
+            _LOGGER.debug("Ökofen %s: this Touch has no daily log", self._hub_name)
+            self._log_unsupported = True
+            return
+        first = not self.diagnosis.daily_logs
+        if not self.diagnosis.add_daily_log(text):
+            _LOGGER.debug("Ökofen %s: daily log not understood", self._hub_name)
+            return
+        self._log_done_day = today
+        self._save_soon()
+        self._hub.async_notify_listeners()
+        if first:
+            # The entities of the log are created at setup, once a log is there.
+            self._hass.config_entries.async_schedule_reload(self._entry_id)
 
     def _seed_curves_if_needed(self) -> None:
         """Start the curve seeding for circuits that showed up after setup (boiler was unreachable)."""

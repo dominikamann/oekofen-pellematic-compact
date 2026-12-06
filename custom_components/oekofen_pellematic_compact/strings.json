@@ -71,6 +71,15 @@
       "full_load_hours_since_maintenance": {
         "name": "Pellematic {number} full-load hours since maintenance"
       },
+      "suctions_yesterday": {
+        "name": "Pellematic {number} pellet suctions yesterday"
+      },
+      "igniter_minutes_yesterday": {
+        "name": "Pellematic {number} igniter minutes yesterday"
+      },
+      "ash_fill": {
+        "name": "Pellematic {number} ash in the ash box"
+      },
       "compressor_starts_per_day": {
         "name": "Heat pump {number} compressor starts per day"
       },
