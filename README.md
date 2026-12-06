@@ -24,7 +24,7 @@ hardware.
 
 ![Dashboard built with this integration](docs/images/dashboard-overview.png)
 
-<sub>A dashboard built only from this integration's entities, see [Dashboard example](#-dashboard-example).</sub>
+<sub>A dashboard built from this integration's entities, see [Dashboard example](#-dashboard-example).</sub>
 
 ## Contents
 
