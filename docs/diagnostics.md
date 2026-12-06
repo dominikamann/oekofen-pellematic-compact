@@ -28,7 +28,7 @@ firmware actually delivers.
 | **Flow temperature not reached** | A heating circuit stays more than 5 K below its set point for 4 hours with the pump running. Where exactly one buffer (or, without a buffer, one boiler or heat pump) feeds the circuits (a buffer next to a heat pump does not count: the heat pump can feed the circuits directly), its temperature over the last hours tells where to look: at or above the set point, the heat is lost on the way (mixer, pump, air, or a flow sensor that reads too low); nearer to the flow than to the set point, the source falls short or the heating curve asks for too much. In between, and where the source is not certain, no cause is named | `warning` |
 | **Outside sensor in the sun** | Readings above 45 °C or jumps of more than 6 K within an hour, on 3 days within a month | `notice` |
 | **Heat pump cycling** *(experimental)* | Compressor starts per day and minutes per run. Reference: Fraunhofer field test, 90 % of systems below ~15 starts a day; runs under 6-10 min cost efficiency | `notice`, `inefficient` |
-| **Boiler messages and faults** | Every message (`error_1` ... `error_5`) and every fault state is logged permanently | `warning`, `fault` |
+| **Boiler messages and faults** | Every message (`error_1` ... `error_5`) and every fault state is logged permanently. A message with a number from Ökofen's fault list comes with a short explanation in English, German or French: what it means and what you can check yourself, for example *ignition*: pellets in the store? ignition tube and burner plate clean? | `warning`, `fault` |
 
 Checks whose values your firmware does not send are skipped silently.
 
@@ -38,7 +38,7 @@ Checks whose values your firmware does not send are skipped silently.
 |---|---|
 | `sensor.<name>_diagnosis` | **The one to use.** Overall status: `ok`, `learning`, `notice`, `inefficient`, `cleaning_soon`, `maintenance_due`, `cleaning_due`, `warning`, `fault` (translated in the UI). Attributes: `summary` (most important finding as a sentence), `messages`, `findings`, `problem` |
 | `binary_sensor.<name>_diagnosis_problem` | `on` when you should act (`cleaning_soon` or worse). Perfect for notifications and dashboard badges |
-| `sensor.<name>_last_message` / `_message_count` | Permanent log of boiler messages with time, code and the last 20 entries, survives restarts and the recorder purge |
+| `sensor.<name>_last_message` / `_message_count` | Permanent log of boiler messages with time, code, the explanation (`advice`) and the last 20 entries, survives restarts and the recorder purge |
 | `sensor.<name>_pe1_flue_gas_index` | Flue-gas fan at full load in % of normal (100 % = clean) |
 | `sensor.<name>_pe1_burner_starts_per_day` / `_burner_runtime_per_start` | Cycling figures, 7-day average |
 | `sensor.<name>_pe1_ignition_time` | Last ignition in minutes; average, reference and failed ignitions as attributes |
@@ -119,7 +119,8 @@ actions:
 ```
 
 Every new boiler message fires `oekofen_pellematic_compact_message` (`hub`, `time`, `text`, `code`,
-`source`), for example to log it or forward it to your installer:
+`source`, and `advice` with the explanation, `null` for a number the list does not know), for
+example to log it or forward it to your installer:
 
 ```yaml
 triggers:

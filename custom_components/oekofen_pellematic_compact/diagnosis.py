@@ -60,6 +60,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 from .const import DOMAIN, get_api_value
+from .fault_codes import explain
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -1720,8 +1721,16 @@ class Diagnosis:
         texts = MESSAGES[self.language]
         for f in found:
             f["message"] = self._flow_message(f) or texts[f["code"]].format(value=f["value"])
+            if f["code"] == BOILER_MESSAGE and f["component"] == "error":
+                f["advice"] = self.advice(f.get("message_code"), f["value"])
+                if f["advice"]:
+                    f["message"] = f"{f['message']} - {f['advice']}"
         found.sort(key=lambda f: STATUS_OPTIONS.index(f["status"]), reverse=True)
         return found
+
+    def advice(self, code: Optional[int], text: str = "") -> Optional[str]:
+        """What a boiler message with this number means and what to check (`fault_codes`)."""
+        return explain(code, self.language, text, heat_pump=bool(self.heat_pumps))
 
     def _flow_message(self, finding: dict) -> Optional[str]:
         """Text of a flow below its set point that names the cause, where one was found."""
@@ -1780,10 +1789,11 @@ def message_notification(
         return None
     title = NOTIFICATION_TITLES.get(language, NOTIFICATION_TITLES["en"])[BOILER_MESSAGE]
     code = entry.get("code")
+    advice = entry.get("advice")
     return (
         f"{DOMAIN}_{entry_id}_message_{code if code is not None else 'none'}",
         f"{hub_name}: {title}{f' {code}' if code is not None else ''}",
-        entry["text"],
+        f"{entry['text']}\n\n{advice}" if advice else entry["text"],
     )
 
 
@@ -1840,6 +1850,9 @@ class DiagnosisMonitor:
         notifications = []
         for entry in messages:
             _LOGGER.warning("Ökofen %s: %s", self._hub_name, entry["text"])
+            # A copy: the log keeps the entry as the boiler sent it, the advice
+            # follows the language and the table of the running version.
+            entry = dict(entry, advice=self.diagnosis.advice(entry.get("code"), entry["text"]))
             self._hass.bus.async_fire(EVENT_MESSAGE, {"hub": self._hub_name, **entry})
             notifications.append(
                 message_notification(entry, self._hub_name, self.diagnosis.language, self._entry_id)

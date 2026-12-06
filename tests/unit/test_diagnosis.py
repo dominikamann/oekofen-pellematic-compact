@@ -720,7 +720,11 @@ def test_diagnosis_on_fixture_reports_changes_once():
     assert [m["code"] for m in messages] == [5054]
     assert diagnosis.status == STATUS_WARNING
     finding = diagnosis.findings()[0]
-    assert finding["message"] == "Kesselmeldung: PE 1 Pellets Warnung"
+    assert finding["message"] == (
+        "Kesselmeldung: PE 1 Pellets Warnung - Das Pelletlager ist unter die eingestellte "
+        "Warnmenge gefallen. Zeit, Pellets zu bestellen."
+    )
+    assert finding["advice"].startswith("Das Pelletlager ist unter")
     assert [(c["code"], c["active"]) for c in changes] == [("boiler_message", True)]
 
     _, changes = diagnosis.update(data, 1030.0, "later")
