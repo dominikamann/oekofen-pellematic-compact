@@ -91,7 +91,10 @@ async def test_pellet_installation(hass, enable_custom_integrations):
     diagnosis = hass.states.get("sensor.pellematic_diagnosis")
     assert diagnosis.state == "warning"
     assert diagnosis.attributes["friendly_name"] == "Pellematic Diagnosis"
-    assert diagnosis.attributes["summary"] == "Boiler message: PE 1 Pellets Warnung"
+    assert diagnosis.attributes["summary"] == (
+        "Boiler message: PE 1 Pellets Warnung - The pellet store fell below the level "
+        "you set as a warning. Time to order pellets."
+    )
     assert diagnosis.attributes["findings"][0]["code"] == "boiler_message"
     assert hass.states.get("binary_sensor.pellematic_diagnosis_problem").state == "on"
     last = hass.states.get("sensor.pellematic_last_message")

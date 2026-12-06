@@ -203,6 +203,7 @@ def create_diagnosis_sensors(hub_name, hub, device_info, monitor: DiagnosisMonit
                 "time": (d.messages.last or {}).get("time"),
                 "code": (d.messages.last or {}).get("code"),
                 "source": (d.messages.last or {}).get("source"),
+                "advice": d.advice((d.messages.last or {}).get("code"), (d.messages.last or {}).get("text") or ""),
                 "active": [m["text"] for m in d.messages.active],
                 "history": d.messages.history[:20],
             },
