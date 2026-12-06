@@ -151,6 +151,9 @@ sections:
       card:
       - padding: 14px
       - height: 100%
+      - min-height: 200px
+      - box-sizing: border-box
+      - align-items: flex-start
       grid:
       - grid-template-areas: '"body"'
       custom_fields:
@@ -211,6 +214,9 @@ sections:
       card:
       - padding: 14px
       - height: 100%
+      - min-height: 200px
+      - box-sizing: border-box
+      - align-items: flex-start
       grid:
       - grid-template-areas: '"body"'
       custom_fields:
@@ -268,6 +274,9 @@ sections:
       card:
       - padding: 14px
       - height: 100%
+      - min-height: 200px
+      - box-sizing: border-box
+      - align-items: flex-start
       grid:
       - grid-template-areas: '"body"'
       custom_fields:
@@ -323,6 +332,9 @@ sections:
       card:
       - padding: 14px
       - height: 100%
+      - min-height: 200px
+      - box-sizing: border-box
+      - align-items: flex-start
       grid:
       - grid-template-areas: '"body"'
       custom_fields:
@@ -406,6 +418,9 @@ sections:
       card:
       - padding: 14px
       - height: 100%
+      - min-height: 350px
+      - box-sizing: border-box
+      - align-items: flex-start
       grid:
       - grid-template-areas: '"body"'
       custom_fields:
@@ -469,6 +484,9 @@ sections:
       card:
       - padding: 14px
       - height: 100%
+      - min-height: 350px
+      - box-sizing: border-box
+      - align-items: flex-start
       grid:
       - grid-template-areas: '"body"'
       custom_fields:
@@ -607,6 +625,9 @@ sections:
       card:
       - padding: 16px
       - height: 100%
+      - min-height: 212px
+      - box-sizing: border-box
+      - align-items: flex-start
       grid:
       - grid-template-areas: '"body"'
       custom_fields:
@@ -679,6 +700,9 @@ sections:
       card:
       - padding: 16px
       - height: 100%
+      - min-height: 212px
+      - box-sizing: border-box
+      - align-items: flex-start
       grid:
       - grid-template-areas: '"body"'
       custom_fields:
@@ -783,12 +807,11 @@ sections:
         const ignCol = ia.average && ia.reference && ia.average > ia.reference * 1.5 ? '#FFA726' : null;
         const fgv = fg ? parseFloat(fg.state) : NaN;
         const fgCol = fgv > 115 ? '#EF5350' : fgv > 108 ? '#FFA726' : null;
-        const ash = S('sensor.pellematic_pe1_ash_fill'), suc = S('sensor.pellematic_pe1_suctions_yesterday'), igm = S('sensor.pellematic_pe1_igniter_minutes_yesterday');
+        const suc = S('sensor.pellematic_pe1_suctions_yesterday'), igm = S('sensor.pellematic_pe1_igniter_minutes_yesterday');
         const has = (s) => s && !isNaN(parseFloat(s.state));
         const day = (iso) => iso ? iso.split('-').reverse().slice(0, 2).join('.') + '.' : '';
-        const aa = ash ? ash.attributes : {}, sa = suc ? suc.attributes : {}, ga = igm ? igm.attributes : {};
-        const logTiles = (has(ash) ? kpi('mdi:delete-variant', 'Asche', fmt(parseFloat(ash.state),1) + ' kg', aa.per_day != null ? `+${fmt(aa.per_day,2)} kg/Tag${aa.emptied ? ' · geleert ' + day(aa.emptied) : ''}` : (aa.emptied ? 'geleert ' + day(aa.emptied) : 'laut Kessel · ' + day(aa.date))) : '')
-          + (has(suc) ? kpi('mdi:vacuum-outline', 'Saugen gestern', fmt(parseFloat(suc.state),0) + ' ×', (sa.times || []).length ? `${sa.times.join(', ')} · längster ${fmt(sa.longest_minutes,0)} min` : 'kein Sauglauf', parseFloat(suc.state) === 0 ? '#FFA726' : null) : '')
+        const sa = suc ? suc.attributes : {}, ga = igm ? igm.attributes : {};
+        const logTiles = (has(suc) ? kpi('mdi:vacuum-outline', 'Saugen gestern', fmt(parseFloat(suc.state),0) + ' ×', (sa.times || []).length ? `${sa.times.join(', ')} · längster ${fmt(sa.longest_minutes,0)} min` : 'kein Sauglauf', parseFloat(suc.state) === 0 ? '#FFA726' : null) : '')
           + (has(igm) ? kpi('mdi:fire-alert', 'Zünder gestern', fmt(parseFloat(igm.state),0) + ' min', ga.ignitions != null ? `${ga.ignitions} Zündungen · Ø ${fmt(ga.average_minutes,1)} min${ga.failed ? ' · ' + ga.failed + ' fehlgeschlagen' : ''}` : '', ga.failed ? '#EF5350' : null) : '');
         return `<div style="text-align:left">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
