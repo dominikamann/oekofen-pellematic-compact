@@ -623,9 +623,9 @@ sections:
         const warnPct = warn / max * 100;
         return `
         <div style="text-align:left">
-        <div style="display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600;margin-bottom:10px"><ha-icon icon="mdi:silo" style="--mdc-icon-size:18px;color:${c}"></ha-icon>Pelletlager</div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><div style="width:32px;height:32px;border-radius:50%;background:${mix(c,18)};display:flex;align-items:center;justify-content:center"><ha-icon icon="mdi:silo" style="--mdc-icon-size:18px;color:${c}"></ha-icon></div><div style="font-size:15px;font-weight:600">Pelletlager</div></div>
         <div style="display:flex;gap:16px;align-items:stretch">
-          <div style="position:relative;width:54px;flex:0 0 54px;height:128px;border-radius:12px 12px 16px 16px;background:var(--secondary-background-color);overflow:hidden;box-shadow:inset 0 0 0 1px var(--divider-color)">
+          <div style="position:relative;width:54px;flex:0 0 54px;height:122px;border-radius:12px 12px 16px 16px;background:var(--secondary-background-color);overflow:hidden;box-shadow:inset 0 0 0 1px var(--divider-color)">
             <div style="position:absolute;left:0;right:0;bottom:0;height:${pct}%;background:linear-gradient(180deg, ${mix(c,85)}, ${c});transition:height .6s"></div>
             <div style="position:absolute;left:0;right:0;bottom:${warnPct}%;border-top:2px dashed #EF5350;opacity:.8"></div>
             <div style="position:absolute;left:0;right:0;top:6px;text-align:center;font-size:12px;font-weight:700;color:var(--primary-text-color)">${fmt(pct,0)}%</div>
@@ -633,7 +633,7 @@ sections:
           <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
             <div style="font-size:28px;font-weight:700;letter-spacing:-.6px">${fmt(lvl,0)}<span style="font-size:14px;opacity:.55;margin-left:3px">kg</span>
               <span style="font-size:13px;font-weight:500;color:var(--secondary-text-color)"> von ${fmt(max,0)} kg</span></div>
-            <div style="font-size:13px;color:${c};font-weight:600">${isNaN(days) ? '' : `reicht ca. ${days} Tage bis zur Warnschwelle`}</div>
+            <div style="font-size:13px;color:${c};font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${isNaN(days) ? '&nbsp;' : `reicht ca. ${days} Tage bis zur Warnung`}</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin-top:4px;font-size:12px;color:var(--secondary-text-color)">
               <div>Heute<br><b style="font-size:15px;color:var(--primary-text-color)">${fmt(today,0)} kg</b>${isNaN(cost) ? '' : ` · ${fmt(cost,2)} €`}</div>
               <div>Gestern<br><b style="font-size:15px;color:var(--primary-text-color)">${fmt(yest,0)} kg</b></div>
@@ -646,7 +646,7 @@ sections:
         ]]]
     styles:
       card:
-      - padding: 16px
+      - padding: 14px
       - height: 100%
       - min-height: 214px
       - box-sizing: border-box
@@ -700,9 +700,9 @@ sections:
         const hint = isNaN(lvl) ? 'noch kein Tagesprotokoll' : lvl >= warn ? 'Aschebox leeren' : isNaN(days) ? 'Zuwachs wird noch ermittelt' : `leeren in ca. ${days} Tagen`;
         return `
         <div style="text-align:left">
-        <div style="display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600;margin-bottom:10px"><ha-icon icon="mdi:delete-variant" style="--mdc-icon-size:18px;color:${c}"></ha-icon>Aschebox</div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><div style="width:32px;height:32px;border-radius:50%;background:${mix(c,18)};display:flex;align-items:center;justify-content:center"><ha-icon icon="mdi:delete-variant" style="--mdc-icon-size:18px;color:${c}"></ha-icon></div><div style="font-size:15px;font-weight:600">Aschebox</div></div>
         <div style="display:flex;gap:16px;align-items:stretch">
-          <div style="position:relative;width:54px;flex:0 0 54px;height:128px;border-radius:12px 12px 16px 16px;background:var(--secondary-background-color);overflow:hidden;box-shadow:inset 0 0 0 1px var(--divider-color)">
+          <div style="position:relative;width:54px;flex:0 0 54px;height:122px;border-radius:12px 12px 16px 16px;background:var(--secondary-background-color);overflow:hidden;box-shadow:inset 0 0 0 1px var(--divider-color)">
             <div style="position:absolute;left:0;right:0;bottom:0;height:${pct}%;background:linear-gradient(180deg, ${mix(c,85)}, ${c});transition:height .6s"></div>
             <div style="position:absolute;left:0;right:0;bottom:85%;border-top:2px dashed #EF5350;opacity:.8"></div>
             <div style="position:absolute;left:0;right:0;top:6px;text-align:center;font-size:12px;font-weight:700;color:var(--primary-text-color)">${fmt(pct,0)}%</div>
@@ -710,7 +710,7 @@ sections:
           <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
             <div style="font-size:28px;font-weight:700;letter-spacing:-.6px">${fmt(lvl,1)}<span style="font-size:14px;opacity:.55;margin-left:3px">kg</span>
               <span style="font-size:13px;font-weight:500;color:var(--secondary-text-color)"> von ${fmt(max,0)} kg</span></div>
-            <div style="font-size:13px;color:${c};font-weight:600">${hint}</div>
+            <div style="font-size:13px;color:${c};font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${hint}</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin-top:4px;font-size:12px;color:var(--secondary-text-color)">
               <div>Zuwachs<br><b style="font-size:15px;color:var(--primary-text-color)">${isNaN(rate) ? '–' : fmt(rate,2) + ' kg/Tag'}</b></div>
               <div>Stand vom<br><b style="font-size:15px;color:var(--primary-text-color)">${day(aa.date)}</b></div>
@@ -723,7 +723,7 @@ sections:
         ]]]
     styles:
       card:
-      - padding: 16px
+      - padding: 14px
       - height: 100%
       - min-height: 214px
       - box-sizing: border-box
