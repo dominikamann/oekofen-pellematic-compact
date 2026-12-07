@@ -30,7 +30,7 @@ sections:
         [[[
         const S = (e) => states[e];
         const n = (e) => { const s = S(e); return s ? parseFloat(s.state) : NaN; };
-        const fmt = (v, d = 1) => isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
         const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
         const on = (e) => S(e) && S(e).state === 'on';
         const ago = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; if (s < 3600) return `vor ${Math.max(1, Math.round(s/60))} min`; if (s < 86400) return `vor ${Math.round(s/3600)} h`; return `vor ${Math.round(s/86400)} T`; };
@@ -124,7 +124,7 @@ sections:
         [[[
         const S = (e) => states[e];
         const n = (e) => { const s = S(e); return s ? parseFloat(s.state) : NaN; };
-        const fmt = (v, d = 1) => isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
         const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
         const on = (e) => S(e) && S(e).state === 'on';
         const ago = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; if (s < 3600) return `vor ${Math.max(1, Math.round(s/60))} min`; if (s < 86400) return `vor ${Math.round(s/3600)} h`; return `vor ${Math.round(s/86400)} T`; };
@@ -183,7 +183,7 @@ sections:
         [[[
         const S = (e) => states[e];
         const n = (e) => { const s = S(e); return s ? parseFloat(s.state) : NaN; };
-        const fmt = (v, d = 1) => isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
         const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
         const on = (e) => S(e) && S(e).state === 'on';
         const ago = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; if (s < 3600) return `vor ${Math.max(1, Math.round(s/60))} min`; if (s < 86400) return `vor ${Math.round(s/3600)} h`; return `vor ${Math.round(s/86400)} T`; };
@@ -246,7 +246,7 @@ sections:
         [[[
         const S = (e) => states[e];
         const n = (e) => { const s = S(e); return s ? parseFloat(s.state) : NaN; };
-        const fmt = (v, d = 1) => isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
         const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
         const on = (e) => S(e) && S(e).state === 'on';
         const ago = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; if (s < 3600) return `vor ${Math.max(1, Math.round(s/60))} min`; if (s < 86400) return `vor ${Math.round(s/3600)} h`; return `vor ${Math.round(s/86400)} T`; };
@@ -306,7 +306,7 @@ sections:
         [[[
         const S = (e) => states[e];
         const n = (e) => { const s = S(e); return s ? parseFloat(s.state) : NaN; };
-        const fmt = (v, d = 1) => isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
         const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
         const on = (e) => S(e) && S(e).state === 'on';
         const ago = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; if (s < 3600) return `vor ${Math.max(1, Math.round(s/60))} min`; if (s < 86400) return `vor ${Math.round(s/3600)} h`; return `vor ${Math.round(s/86400)} T`; };
@@ -371,7 +371,7 @@ sections:
         [[[
         const S = (e) => states[e];
         const n = (e) => { const s = S(e); return s ? parseFloat(s.state) : NaN; };
-        const fmt = (v, d = 1) => isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
         const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
         const on = (e) => S(e) && S(e).state === 'on';
         const ago = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; if (s < 3600) return `vor ${Math.max(1, Math.round(s/60))} min`; if (s < 86400) return `vor ${Math.round(s/3600)} h`; return `vor ${Math.round(s/86400)} T`; };
@@ -450,7 +450,7 @@ sections:
         [[[
         const S = (e) => states[e];
         const n = (e) => { const s = S(e); return s ? parseFloat(s.state) : NaN; };
-        const fmt = (v, d = 1) => isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
         const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
         const on = (e) => S(e) && S(e).state === 'on';
         const ago = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; if (s < 3600) return `vor ${Math.max(1, Math.round(s/60))} min`; if (s < 86400) return `vor ${Math.round(s/3600)} h`; return `vor ${Math.round(s/86400)} T`; };
@@ -604,7 +604,7 @@ sections:
         [[[
         const S = (e) => states[e];
         const n = (e) => { const s = S(e); return s ? parseFloat(s.state) : NaN; };
-        const fmt = (v, d = 1) => isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
         const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
         const on = (e) => S(e) && S(e).state === 'on';
         const ago = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; if (s < 3600) return `vor ${Math.max(1, Math.round(s/60))} min`; if (s < 86400) return `vor ${Math.round(s/3600)} h`; return `vor ${Math.round(s/86400)} T`; };
@@ -680,7 +680,7 @@ sections:
         [[[
         const S = (e) => states[e];
         const n = (e) => { const s = S(e); return s ? parseFloat(s.state) : NaN; };
-        const fmt = (v, d = 1) => isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
         const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
         const on = (e) => S(e) && S(e).state === 'on';
         const ago = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; if (s < 3600) return `vor ${Math.max(1, Math.round(s/60))} min`; if (s < 86400) return `vor ${Math.round(s/3600)} h`; return `vor ${Math.round(s/86400)} T`; };
@@ -763,7 +763,7 @@ sections:
         [[[
         const S = (e) => states[e];
         const n = (e) => { const s = S(e); return s ? parseFloat(s.state) : NaN; };
-        const fmt = (v, d = 1) => isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
         const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
         const on = (e) => S(e) && S(e).state === 'on';
         const ago = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; if (s < 3600) return `vor ${Math.max(1, Math.round(s/60))} min`; if (s < 86400) return `vor ${Math.round(s/3600)} h`; return `vor ${Math.round(s/86400)} T`; };
@@ -838,7 +838,7 @@ sections:
         [[[
         const S = (e) => states[e];
         const n = (e) => { const s = S(e); return s ? parseFloat(s.state) : NaN; };
-        const fmt = (v, d = 1) => isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
         const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
         const on = (e) => S(e) && S(e).state === 'on';
         const ago = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; if (s < 3600) return `vor ${Math.max(1, Math.round(s/60))} min`; if (s < 86400) return `vor ${Math.round(s/3600)} h`; return `vor ${Math.round(s/86400)} T`; };
