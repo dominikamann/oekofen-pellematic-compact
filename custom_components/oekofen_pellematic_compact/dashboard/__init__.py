@@ -57,7 +57,7 @@ TRANSLATIONS = _DIR / "translations"
 
 SOURCE_LANGUAGE = "de"
 REFERENCE_NAME = "pellematic"
-DOMAINS = ("sensor", "binary_sensor", "select", "number", "climate", "button")
+DOMAINS = ("sensor", "binary_sensor", "select", "number", "climate", "button", "switch", "lock")
 VALUE_DOMAINS = ("sensor", "binary_sensor", "select", "number")
 FAMILIES = ("pe", "hk", "ww", "pu", "sk", "se", "wp", "circ")
 

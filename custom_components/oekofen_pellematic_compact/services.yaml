@@ -61,6 +61,16 @@ generate_dashboard:
           step: 0.5
           unit_of_measurement: kg
           mode: box
+    pin:
+      name: PIN for the controls
+      description: >-
+        Optional, 4 to 8 digits. The controls of the dashboard then stay hidden until the
+        PIN is entered, and lock again after 10 minutes or when collapsed. A child lock
+        for a wall tablet, not a security feature. Without a PIN the dashboard has no lock.
+      required: false
+      selector:
+        text:
+          type: password
     save_file:
       name: Also save as file
       description: Additionally writes the view to oekofen_pellematic_dashboard.yaml in the Home Assistant config folder.

@@ -229,7 +229,8 @@ def test_canonical_id():
     assert dashboard.canonical_id("sensor", "keller_diagnosis_diagnosis", "Keller") == "sensor.pellematic_diagnosis"
     assert dashboard.canonical_id("button", "keller_diagnosis_pe1_maintenance_done", "Keller") == "button.pellematic_pe1_maintenance_done"
     assert dashboard.canonical_id("sensor", "other_hk1_L_flowtemp_act", "Keller") is None
-    assert dashboard.canonical_id("switch", "keller_hk1_x", "Keller") is None
+    assert dashboard.canonical_id("light", "keller_hk1_x", "Keller") is None
+    assert dashboard.canonical_id("switch", "keller_dashboard_controls", "Keller") == "switch.pellematic_dashboard_controls"
     assert dashboard.components(["sensor.pellematic_hk2_l_x", "sensor.pellematic_hk1_l_x", "sensor.pellematic_pe1_l_x", "sensor.pellematic_diagnosis"]) == {"hk": [1, 2], "pe": [1]}
 
 
@@ -363,7 +364,8 @@ def test_every_entity_of_the_template_exists_somewhere():
         known |= set(_entities(fixture))
     template = dashboard.TEMPLATE.read_text(encoding="utf-8")
     used = {m.group(0) for m in dashboard._ID.finditer(template)}
-    assert sorted(used - known) == []
+    # the PIN lock only exists once a PIN was set through the action
+    assert sorted(used - known) == ["lock.pellematic_dashboard_controls"]
 
 
 def test_renumbering_stops_at_the_component():
@@ -575,3 +577,60 @@ def test_buffer_without_middle_sensor_shows_no_empty_value():
         {"body": card, "states": _states(**{top: 63.8})},
     ])
     assert "mitte 54,0°" in both and "mitte" not in one and "–" not in one.split("Soll")[0]
+
+
+SWITCH = "switch.pellematic_dashboard_controls"
+
+
+def test_controls_are_collapsed_through_the_switch():
+    """Every control tile is visible only while the switch is on; the heading toggles it."""
+    view = dashboard.generate(_entities(REFERENCE_FIXTURE))
+    cards = _section(view, "Bedienung")
+    heading, tiles = cards[0], cards[1:]
+    assert tiles and all(card["type"] == "tile" for card in tiles)
+    for tile in tiles:
+        assert tile["visibility"] == [{"condition": "state", "entity": SWITCH, "state": "on"}], tile["entity"]
+    shown = {badge["visibility"][0]["state"]: badge for badge in heading["badges"]}
+    assert shown["off"]["tap_action"]["perform_action"] == "switch.turn_on" and shown["off"]["icon"] == "mdi:chevron-down"
+    assert shown["on"]["tap_action"]["perform_action"] == "switch.turn_off" and shown["on"]["icon"] == "mdi:chevron-up"
+    for badge in heading["badges"]:
+        assert badge["entity"] == SWITCH and badge["tap_action"]["target"] == {"entity_id": SWITCH}
+    # nothing outside the controls hangs on the switch
+    others = [card for card in _cards(view) if card not in cards]
+    assert SWITCH not in dashboard.to_yaml({"cards": others})
+
+
+def test_without_the_switch_the_controls_are_simply_shown():
+    """The switch is disabled, or the installation runs a version without it."""
+    entities = {k: v for k, v in _entities(REFERENCE_FIXTURE).items() if k != SWITCH}
+    view = dashboard.generate(entities)
+    cards = _section(view, "Bedienung")
+    assert "badges" not in cards[0] or cards[0]["badges"] == []
+    assert len(cards) > 5 and all(not card.get("visibility") for card in cards[1:])
+    assert "dashboard_controls" not in dashboard.to_yaml(view)
+
+
+LOCK = "lock.pellematic_dashboard_controls"
+
+
+def test_with_a_pin_the_controls_also_need_the_lock_open():
+    entities = dict(_entities(REFERENCE_FIXTURE), **{LOCK: LOCK})
+    view = dashboard.generate(entities)
+    cards = _section(view, "Bedienung")
+    heading, pin, tiles = cards[0], cards[1], cards[2:]
+    expanded = {"condition": "state", "entity": SWITCH, "state": "on"}
+    assert pin["entity"] == LOCK and pin["features"] == [{"type": "lock-commands"}]
+    assert pin["visibility"] == [expanded, {"condition": "state", "entity": LOCK, "state": "locked"}]
+    assert tiles and all(tile["entity"] != LOCK for tile in tiles)
+    for tile in tiles:
+        assert tile["visibility"] == [expanded, {"condition": "state", "entity": LOCK, "state": "unlocked"}], tile["entity"]
+    locks = [badge for badge in heading["badges"] if badge["entity"] == LOCK]
+    assert [badge["visibility"][0]["state"] for badge in locks] == ["locked", "unlocked"]
+    # Home Assistant wants the code for locking too, so "lock" collapses the controls and the lock follows
+    assert locks[1]["tap_action"] == {"action": "perform-action", "perform_action": "switch.turn_off", "target": {"entity_id": SWITCH}}
+    assert len(heading["badges"]) == 4
+
+
+def test_without_a_pin_there_is_no_lock_anywhere():
+    text = dashboard.to_yaml(dashboard.generate(_entities(REFERENCE_FIXTURE)))
+    assert "lock." not in text and "lock-commands" not in text and "mdi:lock" not in text and "PIN" not in text

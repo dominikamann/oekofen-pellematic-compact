@@ -209,3 +209,133 @@ async def test_a_file_that_cannot_be_written_is_an_error_with_a_reason(hass, ena
     with patch.object(hass.config, "path", return_value=str(tmp_path / "missing" / DASHBOARD_FILE)):
         with pytest.raises(HomeAssistantError, match="could not write"):
             await _generate(hass, save_file=True)
+
+
+async def test_the_switch_for_the_controls_exists_and_starts_off(hass, enable_custom_integrations):
+    await _setup(hass, "api_response_base_da.json")
+    switch = "switch.pellematic_dashboard_controls"
+    assert hass.states.get(switch).state == "off"
+    text = dashboard.to_yaml(await _generate(hass, language="de"))
+    assert text.count(f"entity: {switch}") > 10 and "perform_action: switch.turn_on" in text
+
+    await hass.services.async_call("switch", "turn_on", {"entity_id": switch}, blocking=True)
+    assert hass.states.get(switch).state == "on"
+    await hass.services.async_call("switch", "toggle", {"entity_id": switch}, blocking=True)
+    assert hass.states.get(switch).state == "off"
+
+
+async def test_the_switch_remembers_its_state_across_a_restart(hass, enable_custom_integrations):
+    from homeassistant.core import State
+    from pytest_homeassistant_custom_component.common import mock_restore_cache
+
+    mock_restore_cache(hass, [State("switch.pellematic_dashboard_controls", "on")])
+    await _setup(hass, "api_response_base_da.json")
+    assert hass.states.get("switch.pellematic_dashboard_controls").state == "on"
+
+
+async def test_a_disabled_switch_leaves_the_controls_open(hass, enable_custom_integrations):
+    await _setup(hass, "api_response_base_da.json")
+    er.async_get(hass).async_update_entity(
+        "switch.pellematic_dashboard_controls", disabled_by=er.RegistryEntryDisabler.USER
+    )
+    await hass.async_block_till_done()
+    text = dashboard.to_yaml(await _generate(hass, language="de"))
+    assert "dashboard_controls" not in text and "Bedienung" in text
+
+
+LOCK = "lock.pellematic_dashboard_controls"
+SWITCH = "switch.pellematic_dashboard_controls"
+
+
+async def _lock(hass, action, **data):
+    await hass.services.async_call("lock", action, {"entity_id": LOCK, **data}, blocking=True)
+
+
+async def test_a_pin_puts_a_lock_in_front_of_the_controls(hass, enable_custom_integrations, hass_storage):
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    entry = await _setup(hass, "api_response_base_da.json")
+    assert hass.states.get(LOCK) is None  # no PIN, no lock
+
+    view = await _generate(hass, language="de", pin="4711")
+    await hass.async_block_till_done()
+    text = dashboard.to_yaml(view)
+    assert "PIN eingeben zum Entsperren" in text and f"entity: {LOCK}" in text and "4711" not in text
+    state = hass.states.get(LOCK)
+    assert state.state == "locked" and state.attributes["code_format"] == r"^\d{4,8}$"
+    stored = hass_storage[f"{DOMAIN}.dashboard_lock.{entry.entry_id}"]["data"]
+    assert "4711" not in str(stored) and stored["hash"] and stored["salt"]
+
+    with pytest.raises(ServiceValidationError):
+        await _lock(hass, "unlock", code="0000")
+    with pytest.raises(ServiceValidationError):
+        await _lock(hass, "unlock")
+    assert hass.states.get(LOCK).state == "locked"
+
+    await _lock(hass, "unlock", code="4711")
+    assert hass.states.get(LOCK).state == "unlocked"
+    with pytest.raises(ServiceValidationError):
+        await _lock(hass, "lock")  # Home Assistant wants a code here as well
+    await _lock(hass, "lock", code="0000")  # any code locks
+    assert hass.states.get(LOCK).state == "locked"
+
+    # collapsing the controls locks them
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SWITCH}, blocking=True)
+    await _lock(hass, "unlock", code="4711")
+    await hass.services.async_call("switch", "turn_off", {"entity_id": SWITCH}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get(LOCK).state == "locked"
+
+    # and so does time
+    await _lock(hass, "unlock", code="4711")
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=9))
+    await hass.async_block_till_done()
+    assert hass.states.get(LOCK).state == "unlocked"
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=11))
+    await hass.async_block_till_done()
+    assert hass.states.get(LOCK).state == "locked"
+
+
+async def test_pin_can_be_changed_survives_a_restart_and_is_optional_per_view(hass, enable_custom_integrations, hass_storage):
+    entry = await _setup(hass, "api_response_base_da.json")
+    await _generate(hass, pin="4711")
+    await hass.async_block_till_done()
+    await _lock(hass, "unlock", code="4711")
+
+    await _generate(hass, pin="123456")
+    await hass.async_block_till_done()
+    assert hass.states.get(LOCK).state == "locked"  # a new PIN closes the lock
+    with pytest.raises(ServiceValidationError):
+        await _lock(hass, "unlock", code="4711")
+    await _lock(hass, "unlock", code="123456")
+
+    # a view generated without a PIN has no lock, the lock itself stays for older views
+    text = dashboard.to_yaml(await _generate(hass, language="de"))
+    assert "lock." not in text and hass.states.get(LOCK) is not None
+
+    with patch(FETCH, return_value=load_fixture("api_response_base_da.json")):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert hass.states.get(LOCK).state == "locked"
+    await _lock(hass, "unlock", code="123456")
+    assert hass.states.get(LOCK).state == "unlocked"
+
+
+@pytest.mark.parametrize("pin", ["12", "123456789", "12ab", ""])
+async def test_a_pin_is_four_to_eight_digits(hass, enable_custom_integrations, pin):
+    await _setup(hass, "api_response_base_da.json")
+    with pytest.raises(Exception):
+        await _generate(hass, pin=pin)
+    assert hass.states.get(LOCK) is None
+
+
+async def test_a_pin_needs_the_switch(hass, enable_custom_integrations):
+    await _setup(hass, "api_response_base_da.json")
+    er.async_get(hass).async_update_entity(SWITCH, disabled_by=er.RegistryEntryDisabler.USER)
+    await hass.async_block_till_done()
+    with pytest.raises(ServiceValidationError):
+        await _generate(hass, pin="4711")
+    assert hass.states.get(LOCK) is None

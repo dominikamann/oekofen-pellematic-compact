@@ -32,7 +32,7 @@ with only the components you have, your entity IDs, and in German, English or Fr
 | **Heating circuit analysis** | The heating curve as the diagnostics module determined it from your data (solid where it saw real outdoor temperatures, dashed where it extrapolates), the current set point and the actual flow on it, a flow check that puts set point, actual flow and buffer on one scale and adds the reserve of the source, the average surplus, the circuit type, the state of the circuit as the controller reports it and one sentence on what the picture means, and a 48 h chart of the three |
 | **Diagnostics** | Overall status, every finding with its advice, the last six boiler messages, and the key figures: flue-gas index, ignition time against normal, starts per day, hours since maintenance, burner hours, messages, and from the boiler's own log of the day before (v4.7 or newer): pellet suctions with their time, minutes of the igniter. These two tiles only show once the first log has arrived |
 | **History** | Temperatures over 48 h with the modulation as an area, and pellet consumption per day over three weeks next to the average outside temperature |
-| **Controls** | Operating modes, room and hot-water temperatures, one-time hot-water charge, eco mode, and the "maintenance done" button (with a confirmation) |
+| **Controls** | Operating modes, room and hot-water temperatures, one-time hot-water charge, eco mode, and the "maintenance done" button (with a confirmation). Collapsed at first, optionally behind a PIN |
 
 ## What adapts to your installation
 
@@ -85,6 +85,7 @@ In HACS search for **button-card** and **apexcharts-card**, download both and re
    | Language | `de`, `en` or `fr` | The language of Home Assistant, English if there is no translation for it |
    | Pellet price per kg | Shows what was burned today in money, in the currency of Home Assistant | No cost shown |
    | Ash box capacity | The "full" mark of the ash box card | 7 kg |
+   | PIN for the controls | 4 to 8 digits: the controls stay hidden until the PIN is entered, see [Controls](#controls-collapsed-and-optionally-behind-a-pin) | No lock |
    | Also save as file | Writes the view to `oekofen_pellematic_dashboard.yaml` in the config folder as well | Off |
    | Installation | Only with more than one Ökofen installation: which one | The only one |
 
@@ -119,6 +120,26 @@ editor or Studio Code Server add-on. The file is overwritten by every call.
 If you prefer the **Raw configuration editor**: the response is one view, so it goes under
 `views:` as a list entry. Put `- ` in front of its first line (`- title: …`) and indent all
 following lines by two more spaces.
+
+### Controls: collapsed, and optionally behind a PIN
+
+The section **Controls** (operating modes, temperatures, "maintenance done") starts collapsed.
+The arrow at the right of its heading expands and collapses it. The state is kept by the switch
+**Dashboard: show controls**, which the integration creates for this purpose (v4.8.1 or newer);
+it is the same for everyone who looks at the dashboard.
+
+With a **PIN** (the field *PIN for the controls* of the action) the expanded section first shows
+a single tile, "Enter PIN to unlock". Its button opens Home Assistant's code dialog. After the
+right PIN the controls appear, and a green open lock in the heading closes them again. They also
+lock by themselves after 10 minutes, when the section is collapsed and when Home Assistant
+restarts.
+
+- The PIN is stored as a salted hash in Home Assistant, not in the dashboard.
+- To change the PIN, call the action again with the new one. The dashboard itself does not
+  change, so you need not paste it again.
+- A dashboard generated without a PIN has no lock.
+- **This is a child lock for a wall tablet, not a security feature.** Whoever may call actions in
+  Home Assistant can still change every setting directly.
 
 ### After changes to your installation
 
@@ -243,7 +264,7 @@ Node.js the way button-card does.
 
 ## Ideas for your own setup
 
-- **Protect the controls** from children on a wall tablet: hide the controls section behind an
-  `input_boolean` and unlock it with a code from an `input_text` and a small automation.
+- **Protect the controls** from children on a wall tablet: pass a PIN when generating, see
+  [Controls](#controls-collapsed-and-optionally-behind-a-pin).
 - **Notifications**: the diagnostics module fires events and creates persistent notifications;
   see [Automations](diagnostics.md#automations).

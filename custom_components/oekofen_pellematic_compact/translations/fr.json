@@ -146,6 +146,14 @@
           "0_prog1": "0 - Programme 1",
           "1_prog2": "1 - Programme 2"
         }
+      },
+      "dashboard_controls": {
+        "name": "Tableau de bord : afficher les commandes"
+      }
+    },
+    "lock": {
+      "dashboard_controls": {
+        "name": "Tableau de bord : commandes"
       }
     }
   },
