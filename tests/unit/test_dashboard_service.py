@@ -487,3 +487,26 @@ async def test_unlocking_again_restarts_the_ten_minutes_and_unloading_stops_the_
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
     assert entity._relock is None
+
+
+async def test_a_file_that_cannot_be_written_leaves_the_pin_alone(hass, enable_custom_integrations, hass_storage, tmp_path):
+    from homeassistant.exceptions import HomeAssistantError
+
+    await _setup(hass, "api_response_base_da.json")
+    await _generate(hass, pin="4711")
+    with patch.object(hass.config, "path", return_value=str(tmp_path / "missing" / DASHBOARD_FILE)):
+        with pytest.raises(HomeAssistantError):
+            await _generate(hass, pin="9999", save_file=True)
+        with pytest.raises(HomeAssistantError):
+            await _generate(hass, remove_pin=True, save_file=True)
+    assert hass.states.get(LOCK) is not None
+    await _lock(hass, "unlock", code="4711")
+
+
+async def test_an_installation_that_is_not_loaded_is_told(hass, enable_custom_integrations, hass_storage):
+    entry = await _setup(hass, "api_response_base_da.json")
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    for data in ({}, {"pin": "4711"}, {"remove_pin": True}):
+        with pytest.raises(ServiceValidationError, match="not loaded"):
+            await _generate(hass, **data)

@@ -138,7 +138,7 @@ section is collapsed and when Home Assistant restarts.
 - **To change the PIN**, call the action again with the new one. The dashboard itself does not
   change, so you need not paste it again.
 - **To remove the PIN**, call the action with *Remove the PIN* and replace the view with the
-  response. A view that was generated with a PIN keeps its controls hidden once the lock is gone.
+  response. Deleting the lock entity by hand does not do it: the lock returns at the next start. A view that was generated with a PIN keeps its controls hidden once the lock is gone.
 - A dashboard generated without a PIN has no lock.
 - The PIN belongs to a lock entity, **Dashboard: controls**, which exists only once a PIN was
   set. You may rename it; if you do, or if you disable it, generate the dashboard again, because
