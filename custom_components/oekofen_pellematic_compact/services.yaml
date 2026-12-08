@@ -5,10 +5,12 @@ rediscover_components:
   description: Automatically detect and update the number of connected components (heating circuits, hot water, etc.) from the Pellematic API.
   fields:
     config_entry_id:
-      name: Config Entry ID
-      description: The configuration entry ID to update (optional, updates all if not specified)
+      name: Installation
+      description: The installation to update (optional, updates all if not specified)
       required: false
-      example: "abc123def456"
+      selector:
+        config_entry:
+          integration: oekofen_pellematic_compact
 
 generate_dashboard:
   name: Generate dashboard (experimental)

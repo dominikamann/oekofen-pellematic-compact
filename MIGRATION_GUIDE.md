@@ -1,141 +1,79 @@
-# Entity ID Migration Guide
+# Entity IDs and their migration
 
-## Overview
+## In short
 
-Starting from version 4.0.8, this integration includes automatic entity ID migration to help preserve your automations and dashboards when upgrading from older versions.
+- Every entity has a stable **unique ID** built from Ökofen's own names:
+  `{hub_name}_{component}_{key}`, for example `pellematic_pe1_L_temp_act`. It is the same in every
+  language and on every firmware, and it never changes.
+- The **entity ID** you use in automations and dashboards is a different thing. Home Assistant
+  derives it from the entity's name when the entity is first created, and keeps it from then on.
+- Since version 4.0.8 an automatic one-time migration makes sure that an installation that
+  started with an older version **keeps the entity IDs it has**.
 
-## What Changed?
+## Entity IDs of a new installation
 
-Previous versions of this integration may have created entity IDs based on:
-- **Translated names** from the Ökofen API (e.g., German "Kesseltemperatur" or French "Température")
-- **Different component naming** (e.g., "heater_1" instead of "pe1")
+The name of an entity is the name of its component plus the text the boiler reports for the
+value, in the language the Touch is set to. A new installation therefore gets entity IDs like
+these (device name "Pellematic"):
 
-This could cause entity IDs to change if:
-- Your system language/firmware settings changed
-- You upgraded from a very old version with different naming conventions
+| Value | German Touch | French Touch | Firmware without texts |
+|---|---|---|---|
+| Boiler temperature | `sensor.pellematic_pellematic_1_kesseltemperatur` | `sensor.pellematic_pellematic_1_pe_t_chaudiere` | `sensor.pellematic_pellematic_1_l_temp_act` |
+| Flow of heating circuit 1 | `sensor.pellematic_heating_circuit_1_vl_ist` | `sensor.pellematic_heating_circuit_1_t_dep_mes` | `sensor.pellematic_heating_circuit_1_l_flowtemp_act` |
+| Outside temperature | `sensor.pellematic_aussentemperatur` | `sensor.pellematic_t_exterieure` | `sensor.pellematic_l_ambient` |
 
-## Automatic Migration
+Find yours under **Settings → Devices & services → Ökofen Pellematic & GreenFOX → Entities**. You
+can rename any of them there; see [Renaming entities](#renaming-entities).
 
-The integration now includes **automatic one-time migration** that:
+Once created, an entity ID stays as it is: changing the language of the Touch or of Home
+Assistant later changes the displayed names, not the IDs.
 
-1. ✅ **Detects old entity ID patterns** (e.g., `sensor.pellematic_heater_1_temperature`)
-2. ✅ **Preserves existing entity IDs** to maintain compatibility
-3. ✅ **Logs the migration process** for transparency
-4. ✅ **Runs only once** - won't affect new installations
+The diagnostics entities are the exception. The integration creates them itself, with fixed
+entity IDs that are the same everywhere, such as `sensor.pellematic_diagnosis`,
+`sensor.pellematic_pe1_flue_gas_index` and `button.pellematic_pe1_maintenance_done`.
 
-### What Gets Migrated
+Because entity IDs differ from installation to installation, the dashboard action
+([docs/dashboard.md](docs/dashboard.md)) looks entities up by their unique ID. Examples in the
+documentation name entities after their key; replace them with your own IDs.
 
-Common patterns that are automatically detected and preserved:
+### Components and keys
 
-| Old Pattern | New Pattern | Example Old ID | Preserved As |
-|-------------|-------------|----------------|--------------|
-| `heater_X_*` | `peX_*` | `sensor.pellematic_heater_1_temperature` | ✅ Preserved |
-| `heating_circuit_X_*` | `hkX_*` | `sensor.pellematic_heating_circuit_1_temperature` | ✅ Preserved |
-| `hot_water_X_*` | `wwX_*` | `sensor.pellematic_hot_water_1_temperature` | ✅ Preserved |
-| `buffer_storage_X_*` | `puX_*` | `sensor.pellematic_buffer_storage_1_temperature` | ✅ Preserved |
-
-## For New Installations
-
-Every entity has a stable **unique ID** of the form `{hub_name}_{component}_{key}`, for example
-`pellematic_pe1_L_temp_act`. The key is the name of the value in Ökofen's interface, so it is the
-same in every language and firmware.
-
-The **entity ID** you see and use in Home Assistant is derived from the entity's name, and the
-name contains the text the boiler reports in its own language. A new installation therefore gets
-entity IDs such as `sensor.pellematic_pellematic_1_kesseltemperatur` on a German Touch and other
-ones on a French or English Touch. Find yours under **Settings → Devices & services → Ökofen
-Pellematic & GreenFOX → Entities**; you can rename any of them there.
-
-The diagnostics entities are the exception: the integration creates them itself, with fixed
-entity IDs such as `sensor.pellematic_diagnosis` and `sensor.pellematic_pe1_flue_gas_index`.
-
-The dashboard action ([docs/dashboard.md](docs/dashboard.md)) looks entities up by their unique
-ID, so it works with whatever entity IDs your installation has.
-
-### Component Prefixes
+The unique ID names the component and the key of the value in Ökofen's interface:
 
 | Prefix | Component | Example |
 |--------|-----------|---------|
-| `pe1`, `pe2`, ... | Pellematic Heater | `pe1_L_temp_act` |
-| `hk1`, `hk2`, ... | Heating Circuit | `hk1_L_roomtemp_act` |
-| `ww1`, `ww2`, ... | Hot Water | `ww1_L_temp_act` |
-| `pu1`, `pu2`, ... | Buffer Storage | `pu1_L_temp_top` |
-| `sk1`, `sk2`, ... | Solar Collector | `sk1_L_temp_coll` |
-| `se1`, `se2`, ... | Solar Gain | `se1_L_solarheat` |
-| `wp1`, `wp2`, ... | Heat Pump | `wp1_L_temp_eintritt` |
-| `system` | System-wide | `system_L_ambient` |
+| `pe1`, `pe2`, ... | Pellet boiler | `pe1_L_temp_act` |
+| `hk1`, `hk2`, ... | Heating circuit | `hk1_L_flowtemp_act` |
+| `ww1`, `ww2`, ... | Hot water | `ww1_L_ontemp_act` |
+| `pu1`, `pu2`, ... | Buffer | `pu1_L_tpo_act` |
+| `sk1`, `sk2`, ... | Solar circuit | `sk1_L_koll_temp` |
+| `se1`, `se2`, ... | Solar yield | `se1_L_day` |
+| `wp1`, `wp2`, ... | Heat pump | `wp1_L_temp_flow_is` |
+| `system` | Whole system | `system_L_ambient` |
 
-## Manual Migration
+## What the migration does
 
-If you prefer to manually migrate or customize entity IDs:
+Versions before 4.0 named components differently (`heater_1` instead of `pe1`, for example) and
+built unique IDs from them. With 4.0 the unique IDs changed to the format above. Without a
+migration, Home Assistant would have treated every entity as new and given it a new entity ID.
 
-### Option 1: Via UI (Recommended)
+The migration runs **once**, at the first start after the upgrade:
 
-1. Go to **Settings** → **Devices & Services**
-2. Find your **Ökofen Pellematic & GreenFOX** integration (called **Ökofen Pellematic Compact** before v4.7)
-3. Click on the device
-4. Click on any entity you want to rename
-5. Click the **gear icon** (⚙️) in the top right
-6. Under "Entity ID", change to your preferred ID
-7. Click **Update**
+1. It finds the entities of the old version, for example `sensor.pellematic_heater_1_temperature`.
+2. It moves them to their new unique ID and **keeps their entity ID**.
+3. It writes what it did to the log.
 
-### Option 2: Via Entity Registry
+| Entity IDs of the old version | Kept |
+|---|---|
+| `sensor.pellematic_heater_1_*` | ✅ |
+| `sensor.pellematic_heating_circuit_1_*` | ✅ |
+| `sensor.pellematic_hot_water_1_*` | ✅ |
+| `sensor.pellematic_buffer_storage_1_*` | ✅ |
 
-1. Go to **Developer Tools** → **States**
-2. Find entities starting with your integration name
-3. Note their current `entity_id` and `object_id`
-4. Use the UI method above to rename them
+Automations and dashboards of an upgraded installation keep working. A new installation needs no
+migration.
 
-### Option 3: Edit `.storage/core.entity_registry`
-
-⚠️ **Advanced users only** - Backup first!
-
-1. Stop Home Assistant
-2. Edit `.storage/core.entity_registry`
-3. Find entities with `"platform": "oekofen_pellematic_compact"`
-4. Modify the `"entity_id"` field (keep `"unique_id"` unchanged)
-5. Save and restart Home Assistant
-
-## Troubleshooting
-
-### Entity IDs Still Changed
-
-If you notice entity IDs changed despite the migration:
-
-1. **Check the logs** for migration messages:
-   ```
-   Settings → System → Logs
-   Search for: "Entity ID migration"
-   ```
-
-2. **Verify the entity registry**:
-   ```yaml
-   # In Developer Tools → Template:
-   {{ states.sensor | selectattr('entity_id', 'search', 'pellematic') | map(attribute='entity_id') | list }}
-   ```
-
-3. **Check for duplicate entities**:
-   - Old entities may have been disabled
-   - Check: Settings → Devices → [Your Device] → Show disabled entities
-
-### German/French Names in Entity IDs
-
-If you see entity IDs with translated text (e.g., `kesseltemperatur`, `température`):
-
-⚠️ **This indicates the entity was created using the API's translated text field.**
-
-**Why this happens:**
-- Your Ökofen system returns names in German/French via the API `text` field
-- Entity IDs were created before `object_id` was properly implemented
-
-**Solution:**
-1. The migration should preserve these automatically
-2. If you want English entity IDs, manually rename them (see "Manual Migration" above)
-3. Future entities will use standardized component/key format
-
-### Migration Logs
-
-Check the logs to see what was migrated:
+In the log it looks like this:
 
 ```
 [oekofen_pellematic_compact] Starting entity ID migration for Pellematic (142 entities found)
@@ -143,88 +81,87 @@ Check the logs to see what was migrated:
 [oekofen_pellematic_compact] Entity ID migration completed for Pellematic: 12 entities preserved
 ```
 
-## Breaking Changes Warning
+## The note about translated words in entity IDs
 
-### When Breaking Changes Occur
+Once per installation the integration writes a note to the log when entity IDs contain words in
+the language of the boiler:
 
-The integration will **log warnings** if:
-- Entity IDs contain translated words (German/French)
-- Entity IDs don't follow the new standard format
-- Potential conflicts are detected
-
-**Example warning:**
 ```
-Entity sensor.pellematic_pellematic_1_kesseltemperatur contains translated text ('kesseltemperatur'). 
-This may cause issues if the system language changes.
+Entity sensor.pellematic_pellematic_1_kesseltemperatur contains translated text ('kesseltemperatur').
 ```
 
-### What to Do
+This is the normal case for an installation whose Touch reports German or French texts, and
+**nothing has to be done**. The note only tells you that these IDs are specific to your
+installation: an automation or dashboard copied from someone else will need your IDs.
 
-1. ✅ **Nothing required** - the entity will continue working
-2. 📝 **Optional**: Rename the entity to use English/standard format
-3. 🔄 **Update automations/dashboards** if you rename entities
+## Renaming entities
 
-## Support
+1. Go to **Settings → Devices & services** and open **Ökofen Pellematic & GreenFOX** (called
+   **Ökofen Pellematic Compact** before v4.7).
+2. Open the device and click the entity you want to rename.
+3. Click the **gear icon** (⚙️) at the top right.
+4. Change the **Entity ID** and press **Update**.
 
-If you encounter issues with entity ID migration:
+Automations, scripts and dashboards that use the old ID need the new one afterwards. The unique
+ID is not affected, so the integration and the dashboard action keep finding the entity.
 
-1. **Enable debug logging**:
-   ```yaml
-   # configuration.yaml
-   logger:
-     default: info
-     logs:
-       custom_components.oekofen_pellematic_compact: debug
+## Troubleshooting
+
+### Entity IDs changed after an upgrade
+
+1. Look for the migration in the log: **Settings → System → Logs**, search for
+   "Entity ID migration".
+2. List the entities of the integration under **Developer tools → Template**:
+   ```jinja
+   {{ states.sensor | selectattr('entity_id', 'search', 'pellematic') | map(attribute='entity_id') | list }}
    ```
+3. Look for duplicates: an old entity may be disabled. **Settings → Devices → your device →
+   show disabled entities**.
 
-2. **Check the logs** after restart
-3. **Report issues** at: https://github.com/dominikamann/oekofen-pellematic-compact/issues
+### Reporting a problem
 
-Include:
-- Your Home Assistant version
-- Integration version (before and after upgrade)
-- Relevant log messages
-- Example entity IDs (before/after)
+Enable debug logging,
+
+```yaml
+# configuration.yaml
+logger:
+  default: info
+  logs:
+    custom_components.oekofen_pellematic_compact: debug
+```
+
+restart, and open an issue at
+https://github.com/dominikamann/oekofen-pellematic-compact/issues with your Home Assistant
+version, the version of the integration before and after the upgrade, the log lines of the
+migration and a few entity IDs before and after.
 
 ## FAQ
 
-### Q: Will my automations break?
+### Will my automations break when I upgrade?
 
-**A:** No, if you're upgrading from a recent version. The migration preserves existing entity IDs.
+No. The migration keeps the entity IDs your installation has.
 
-### Q: Can I use both old and new entity IDs?
+### What does a fresh installation get?
 
-**A:** No, each entity has only one `entity_id`. However, the migration ensures your existing ID is preserved.
+Entity IDs derived from the entity names, see
+[Entity IDs of a new installation](#entity-ids-of-a-new-installation). No migration is needed.
 
-### Q: What if I did a fresh install?
+### Why is the unique ID `pe1_L_temp_act` and not something readable?
 
-**A:** Fresh installations use the new standardized format. No migration needed.
+It is the name Ökofen's interface uses: `pe1` is the first pellet boiler, `L_temp_act` its
+current temperature. These names are the same in every language and firmware, which makes them a
+reliable anchor. Readable names are what the entity's display name is for.
 
-### Q: Can I force a re-migration?
+### Can I run the migration again?
 
-**A:** The migration runs only once per installation. To reset:
-1. Remove the integration
-2. Delete entities from entity registry
-3. Re-add the integration
+It runs only once per installation. To start over, remove the integration, delete its entities
+from the entity registry and add it again; the entities then get the IDs of a new installation.
 
-### Q: Do I need to update my automations?
-
-**A:** Only if:
-- You manually rename entities
-- You're doing a fresh install (not an upgrade)
-- Otherwise, existing automations should continue working
-
-### Q: Why does the new format use `pe1_L_temp_act`?
-
-**A:** This is the **actual key** from the Ökofen API:
-- `pe1` = Pellematic 1 (component)
-- `L_temp_act` = API key for current temperature
-- This format is language-independent and stable across firmware versions
-
-## Version History
+## Version history
 
 | Version | Change |
 |---------|--------|
-| 4.0.8 | Added automatic entity ID migration |
-| 4.0.0 | Introduced `object_id` for stable entity IDs |
-| < 4.0.0 | Entity IDs based on translated names |
+| 4.8.0 | The dashboard action finds entities by their unique ID, whatever their entity ID |
+| 4.0.8 | Automatic one-time migration that keeps the entity IDs of older versions |
+| 4.0.0 | Unique IDs built from Ökofen's component names and keys |
+| < 4.0.0 | Unique IDs built from the older component names |

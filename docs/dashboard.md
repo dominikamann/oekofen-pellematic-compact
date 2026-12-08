@@ -60,7 +60,8 @@ The dashboard is a snapshot: after adding a component (and running the
 - A current Home Assistant release (the view uses the sections layout and tile features)
 
 The heating curve, circuit type and flow surplus are marked *experimental*. They appear once the
-diagnostics module has seen enough heating hours; until then the curve card shows "lernt …".
+diagnostics module has seen enough heating hours; until then the curve card shows "lernt …"
+("learning …", "apprend …").
 
 ## Install
 
@@ -171,21 +172,26 @@ Each line is a pair: the German text as it stands in the template, and its trans
 
 ```json
 "Kessel": "Chaudière",
-"reicht ca. ${days} Tage bis zur Warnung": "environ ${days} jours avant l’alerte",
+"reicht ca. ${days} Tage bis zur Warnung": "suffit env. ${days} jours jusqu’à l’alerte",
 ```
 
 To improve a translation, change the right-hand side and open a pull request. For a new
-language copy `en.json` to `<code>.json` (for example `it.json`) and translate every value.
-The rules, all checked by the tests:
+language copy `en.json` to `<code>.json` and translate every value; the code is two or three
+lowercase letters (`it.json`, not `pt-br.json`). The rules:
 
 - **Leave the left-hand side alone.** It is the key the generator looks up.
 - **Keep code as it is.** Anything in `${…}` and every HTML tag (`<b>`) must appear unchanged in
   the translation; you may move it within the sentence.
 - **No `'`, `"`, backtick or backslash**, and no `: ` or ` #`. The text lands inside the code of
   the cards, where these characters end a string. Use the typographic apostrophe `’` instead.
+- **One line per text**, with the same spaces at the beginning and end as the German text.
+- **Keep the file sorted** by the German text, as it is.
 - **Keep it short.** Labels sit in narrow tiles and badges; a translation much longer than the
   German wraps or gets cut.
 - Use the terms the Ökofen controller uses in your language.
+
+The tests check all of these except the last two, and that the file has a translation for
+every text of the template and none that is no longer used.
 
 A new language also needs one line in `LOCALES` in `dashboard/__init__.py` (number and date
 format) and an entry in the language list of `services.yaml`.
@@ -202,16 +208,18 @@ component, German texts.
 
 | In the template | Meaning |
 |---|---|
-| `sensor.pellematic_hk1_l_flowtemp_act` | An entity, written as `<domain>.pellematic_<component>_<API key>`. The generator replaces it by the entity ID of the installation |
+| `sensor.pellematic_hk1_l_flowtemp_act` | An entity, written as `<domain>.pellematic_<component>_<API key>` (diagnostics entities: their fixed ID, `sensor.pellematic_diagnosis`). The generator replaces it by the entity ID of the installation |
 | `⟦Kessel⟧` | A text to translate |
 | `x_each: hk` on a card, section or chart line | Repeat for every heating circuit; `hk1` becomes `hk2` in the copy, `⟪hk⟫` becomes " 2" (nothing with a single circuit) |
-| `x_if:` / `x_unless:` with an entity or a family (`pu`) | Keep only if it exists / does not exist |
+| `x_if:` / `x_unless:` with an entity or a family (`pu`), or a list of them | Keep only if all of them exist / none of them exists |
 | `⟪each:hk⟫`, `⟪if:…⟫`, `⟪unless:…⟫` at the end of a line of card code | The same for that one line |
 | `«pellet_price»`, `«ash_box_kg»` | The options of the action |
 
-A tile or chart line whose `entity` does not exist is left out without any directive. In card
-code the ID of a missing entity becomes `null`, which the helper functions treat as "no such
-entity".
+A tile or chart line whose `entity` does not exist is left out without any directive, and so is a
+chart left without lines and a section left with only its heading. A tile whose entity exists
+on another platform (old firmware reports some settings as plain values) follows it there. In
+card code the ID of a missing entity becomes `null`, which the helper functions treat as "no
+such entity".
 
 After a change:
 
