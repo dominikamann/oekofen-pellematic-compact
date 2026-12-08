@@ -521,6 +521,9 @@ def test_pellet_store_without_a_known_capacity_invents_none():
         {"body": unknown, "states": _states(**{fill: 2852})},
     ])
     assert "71%" in with_max and "von 4.000 kg" in with_max
+    priced = _card(dashboard.generate(entities, pellet_price=0.27), "Pelletlager")
+    today = "sensor.pellematic_pe1_storage_fill_today"
+    assert "26 kg · 7,02 €" in _render([{"body": priced, "states": _states(**{fill: 2852, capacity: 4000, today: 26})}])[0]
     assert "2.852" in without and "von" not in without and "%" not in without
     # the capacity entity exists but has no value (an out-of-scale reading is discarded)
     raw = subprocess.run(

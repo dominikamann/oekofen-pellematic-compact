@@ -629,7 +629,7 @@ sections:
               ${isNaN(max) ? '' : `<span style="font-size:13px;font-weight:500;color:var(--secondary-text-color)"> sur ${fmt(max,0)} kg</span>`}</div>
             <div style="font-size:13px;color:${c};font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${isNaN(days) ? '&nbsp;' : `suffit env. ${days} jours jusqu’à l’alerte`}</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin-top:4px;font-size:12px;color:var(--secondary-text-color)">
-              <div>Aujourd’hui<br><b style="font-size:15px;color:var(--primary-text-color)">${fmt(today,0)} kg</b>${isNaN(cost) ? '' : ` · ${fmt(cost,2)} ${hass.config.currency || '€'}`}</div>
+              <div>Aujourd’hui<br><b style="font-size:15px;color:var(--primary-text-color)">${fmt(today,0)} kg</b>${isNaN(cost) ? '' : ' · ' + cost.toLocaleString('fr-FR', { style: 'currency', currency: hass.config.currency || 'EUR' })}</div>
               <div>Hier<br><b style="font-size:15px;color:var(--primary-text-color)">${fmt(yest,0)} kg</b></div>
               <div>Trémie<br><b style="font-size:15px;color:var(--primary-text-color)">${fmt(hop,0)} kg</b></div>
               <div>Alerte à<br><b style="font-size:15px;color:var(--primary-text-color)">${fmt(warn,0)} kg</b></div>
