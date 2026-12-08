@@ -16,7 +16,7 @@ A community integration that brings your **Ökofen** heating into **Home Assista
 - 🚀 **Automatic entity discovery** - every value your heater reports becomes an entity: boiler, heating circuits, hot water, buffer, solar, heat pump, Smart PV
 - 🎛️ **Control** - operating modes, set points and heating circuits as selects, numbers and climate entities
 - 🩺 **Diagnostics & Predictive Warnings** - detects fouling, due maintenance, ignition problems, short cycling and more *before* the heater fails, with entities and events made for automations ([details](#-diagnostics--predictive-warnings))
-- 📊 **Dashboard** - generated for your installation and language: heating curve, flow check, pellet range and diagnostics ([details](#-dashboard-example))
+- 📊 **Dashboard** *(experimental generator)* - generated for your installation and language: heating curve, flow check, pellet range and diagnostics ([details](#-dashboard-example))
 - 🌍 **Multilingual** - entity names in German, English and French
 - ✨ **More values** - about 90 extra values (heating curve, burner settings, ash level) with no firmware change ([details](#more-values-heating-curve-burner-settings-ash-level))
 
@@ -130,6 +130,9 @@ from HACS.
 ![Heating circuit analysis and diagnostics](docs/images/dashboard-analysis.png)
 
 ![History](docs/images/dashboard-history.png)
+
+The generator is **experimental** (new in v4.8): errors and ideas are welcome as an
+[issue](https://github.com/dominikamann/oekofen-pellematic-compact/issues) or a [discussion](https://github.com/dominikamann/oekofen-pellematic-compact/discussions).
 
 Setup and details: **[docs/dashboard.md](docs/dashboard.md)**
 

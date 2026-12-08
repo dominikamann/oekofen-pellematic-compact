@@ -8,6 +8,12 @@ You do not copy and adapt it by hand: the integration generates it for **your** 
 with only the components you have, your entity IDs, and in German, English or French
 (v4.8 or newer). See [Install](#install).
 
+> **Experimental: language-independent dashboard generator.** The generator is new in v4.8. It is
+> tested against the responses of 26 real installations, but it has seen few of them live. If a
+> card looks wrong, a value is missing, a translation is off, or you have an idea for a card:
+> please [open an issue](https://github.com/dominikamann/oekofen-pellematic-compact/issues) or [start a discussion](https://github.com/dominikamann/oekofen-pellematic-compact/discussions). An anonymized `/all?` response of
+> your installation (see [#150](https://github.com/dominikamann/oekofen-pellematic-compact/discussions/150)) and a screenshot help most.
+
 ![Overview](images/dashboard-overview.png)
 
 ![Heating circuit analysis and diagnostics](images/dashboard-analysis.png)
@@ -70,7 +76,7 @@ In HACS search for **button-card** and **apexcharts-card**, download both and re
 1. Open **Developer tools → Actions** (in older Home Assistant versions the tab is called
    *Services*).
 2. In the action field type "dashboard" and choose
-   **Ökofen Pellematic & GreenFOX: Generate dashboard**.
+   **Ökofen Pellematic & GreenFOX: Generate dashboard (experimental)**.
 3. Optional: tick the fields you want to set.
 
    | Field | What it does | Default |
