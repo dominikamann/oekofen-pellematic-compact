@@ -16,7 +16,7 @@ A community integration that brings your **Ökofen** heating into **Home Assista
 - 🚀 **Automatic entity discovery** - every value your heater reports becomes an entity: boiler, heating circuits, hot water, buffer, solar, heat pump, Smart PV
 - 🎛️ **Control** - operating modes, set points and heating circuits as selects, numbers and climate entities
 - 🩺 **Diagnostics & Predictive Warnings** - detects fouling, due maintenance, ignition problems, short cycling and more *before* the heater fails, with entities and events made for automations ([details](#-diagnostics--predictive-warnings))
-- 📊 **Dashboard example** - a ready-made view with heating curve, flow check, pellet range and diagnostics ([details](#-dashboard-example))
+- 📊 **Dashboard** - generated for your installation and language: heating curve, flow check, pellet range and diagnostics ([details](#-dashboard-example))
 - 🌍 **Multilingual** - entity names in German, English and French
 - ✨ **More values** - about 90 extra values (heating curve, burner settings, ash level) with no firmware change ([details](#more-values-heating-curve-burner-settings-ash-level))
 
@@ -117,15 +117,18 @@ entities, persistent notifications and events for your own automations.
 
 ## 📊 Dashboard example
 
-A ready-made dashboard view that puts the integration's values and diagnostics to work: system
-status at a glance, pellet store with its range, the heating curve the integration learned from
-your data, a flow check and the history. It only needs button-card and apexcharts-card from HACS.
+A dashboard view that puts the integration's values and diagnostics to work: system status at a
+glance, pellet store with its range, the heating curve the integration learned from your data, a
+flow check and the history. The action **Generate dashboard** builds it for your installation:
+only the components you have (boiler, heat pump, buffer, several heating circuits, solar), with
+your entity IDs, in German, English or French. It only needs button-card and apexcharts-card
+from HACS.
 
 ![Heating circuit analysis and diagnostics](docs/images/dashboard-analysis.png)
 
 ![History](docs/images/dashboard-history.png)
 
-Setup, the full YAML and a phone view: **[docs/dashboard.md](docs/dashboard.md)**
+Setup and details: **[docs/dashboard.md](docs/dashboard.md)**
 
 ## More values: heating curve, burner settings, ash level
 
