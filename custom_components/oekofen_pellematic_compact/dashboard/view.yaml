@@ -797,7 +797,7 @@ sections:
               ${isNaN(max) ? '' : `<span style="font-size:13px;font-weight:500;color:var(--secondary-text-color)"> ⟦von⟧ ${fmt(max,0)} kg</span>`}</div>
             <div style="font-size:13px;color:${c};font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${isNaN(days) ? '&nbsp;' : `⟦reicht ca. ${days} Tage bis zur Warnung⟧`}</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin-top:4px;font-size:12px;color:var(--secondary-text-color)">
-              <div>⟦Heute⟧<br><b style="font-size:15px;color:var(--primary-text-color)">${fmt(today,0)} kg</b>${isNaN(cost) ? '' : ` · ${fmt(cost,2)} ${hass.config.currency || '€'}`}</div>⟪if:sensor.pellematic_pe1_storage_fill_today⟫
+              <div>⟦Heute⟧<br><b style="font-size:15px;color:var(--primary-text-color)">${fmt(today,0)} kg</b>${isNaN(cost) ? '' : ' · ' + cost.toLocaleString('de-DE', { style: 'currency', currency: hass.config.currency || 'EUR' })}</div>⟪if:sensor.pellematic_pe1_storage_fill_today⟫
               <div>⟦Gestern⟧<br><b style="font-size:15px;color:var(--primary-text-color)">${fmt(yest,0)} kg</b></div>⟪if:sensor.pellematic_pe1_storage_fill_yesterday⟫
               <div>⟦Zwischenbehälter⟧<br><b style="font-size:15px;color:var(--primary-text-color)">${fmt(hop,0)} kg</b></div>⟪if:sensor.pellematic_pe1_l_storage_popper⟫
               <div>⟦Warnung bei⟧<br><b style="font-size:15px;color:var(--primary-text-color)">${fmt(warn,0)} kg</b></div>⟪if:sensor.pellematic_pe1_l_storage_min⟫
