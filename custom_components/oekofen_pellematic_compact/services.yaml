@@ -13,13 +13,12 @@ rediscover_components:
           integration: oekofen_pellematic_compact
 
 generate_dashboard:
-  name: Generate dashboard (experimental)
+  name: Generate dashboard
   description: >-
     Returns a ready-made dashboard view for your installation: only the components
     you have, with your entity IDs, in the language you choose. Copy the response
     into a new dashboard view (Edit dashboard, add a view, Edit in YAML). The cards
-    need button-card and apexcharts-card from HACS. Experimental: please report errors
-    and ideas as an issue or discussion on GitHub.
+    need button-card and apexcharts-card from HACS.
   fields:
     config_entry_id:
       name: Installation
