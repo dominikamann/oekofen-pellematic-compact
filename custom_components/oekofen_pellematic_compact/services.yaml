@@ -71,6 +71,13 @@ generate_dashboard:
       selector:
         text:
           type: password
+    remove_pin:
+      name: Remove the PIN
+      description: Forgets the PIN and removes the lock. Replace an older dashboard view that was generated with a PIN, its controls would stay hidden.
+      required: false
+      default: false
+      selector:
+        boolean:
     save_file:
       name: Also save as file
       description: Additionally writes the view to oekofen_pellematic_dashboard.yaml in the Home Assistant config folder.
