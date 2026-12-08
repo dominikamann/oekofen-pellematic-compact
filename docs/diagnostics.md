@@ -171,6 +171,11 @@ content: >
 
 ## State flags of circuits, hot water, buffer and solar
 
+> **Entity IDs in the examples.** The examples in this section name entities after their key in Ökofen's
+> interface (`sensor.pellematic_<component>_<key>`). Your entity IDs differ: Home Assistant derives
+> them from the texts your boiler reports. Look them up under **Settings → Devices & services →
+> Ökofen Pellematic & GreenFOX → Entities** and replace them.
+
 Heating circuits (`hk`), hot water (`ww`), buffers (`pu`) and solar circuits (`sk`) report their
 state twice: as a text in the language of the Touch (`L_statetext`, for example
 `Heizbetrieb aktiv|Außentemp über Heizgrenze`) and as a number (`L_state`, here `1056`). The number
