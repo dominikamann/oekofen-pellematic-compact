@@ -83,8 +83,8 @@ In the log it looks like this:
 
 ## The note about translated words in entity IDs
 
-Once per installation the integration writes a note to the log when entity IDs contain words in
-the language of the boiler:
+Once per installation the integration writes a note to the log, and shows a notification, when
+entity IDs contain words in the language of the boiler:
 
 ```
 Entity sensor.pellematic_pellematic_1_kesseltemperatur contains translated text ('kesseltemperatur').
