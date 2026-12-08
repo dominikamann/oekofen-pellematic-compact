@@ -90,7 +90,7 @@ class PinStore:
 
 def dashboard_state(hass: HomeAssistant, hub_name: str) -> dict:
     """What switch and lock of one installation share."""
-    return hass.data[DOMAIN][hub_name].setdefault("dashboard", {"switch": None, "lock": None})
+    return hass.data[DOMAIN][hub_name].setdefault("dashboard", {"lock": None})
 
 
 async def async_setup_entry(

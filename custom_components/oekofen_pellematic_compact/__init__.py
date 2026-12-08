@@ -13,7 +13,7 @@ import http.client
 import voluptuous as vol
 
 import homeassistant.helpers.config_validation as cv
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_NAME, CONF_HOST, CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.core import callback
@@ -700,6 +700,11 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         from . import dashboard
 
         entry = _dashboard_entry(hass, call.data.get("config_entry_id"))
+        if entry.state is not ConfigEntryState.LOADED:
+            raise ServiceValidationError(
+                f"The installation '{entry.title or entry.data.get(CONF_NAME)}' is not loaded; "
+                "wait until it has started, or reload it"
+            )
         available = await hass.async_add_executor_job(dashboard.languages)
         language = (call.data.get("language") or "").strip().lower() or _dashboard_language(
             hass.config.language, available
@@ -736,21 +741,26 @@ async def async_setup_services(hass: HomeAssistant) -> None:
                 ash_box_kg=call.data.get("ash_box_kg"),
             )
 
-        try:
-            view = await hass.async_add_executor_job(build)
-            if pin:
-                # Only now, with a view in hand, is the PIN changed. The lock may
-                # have got another entity ID than planned: the view follows it.
-                real = await dashboard_lock.async_set_pin(hass, entry, pin)
-                if real != entities[lock]:
-                    entities[lock] = real
-                    view = await hass.async_add_executor_job(build)
-            elif call.data.get("remove_pin"):
-                await dashboard_lock.async_remove_pin(hass, entry)
+        async def save(view) -> None:
             if call.data.get("save_file"):
                 path = hass.config.path(DASHBOARD_FILE)
                 await hass.async_add_executor_job(_write_text, path, dashboard.to_yaml(view))
                 _LOGGER.info("Dashboard for '%s' written to %s", hub_name, path)
+
+        try:
+            view = await hass.async_add_executor_job(build)
+            await save(view)
+            # Only now, with the view built and written, is the PIN touched: a
+            # call that fails leaves it as it was.
+            if pin:
+                real = await dashboard_lock.async_set_pin(hass, entry, pin)
+                if real != entities[lock]:
+                    # the lock got another entity ID than planned: the view follows it
+                    entities[lock] = real
+                    view = await hass.async_add_executor_job(build)
+                    await save(view)
+            elif call.data.get("remove_pin"):
+                await dashboard_lock.async_remove_pin(hass, entry)
         except dashboard.DashboardError as err:
             raise ServiceValidationError(str(err)) from err
         except OSError as err:
