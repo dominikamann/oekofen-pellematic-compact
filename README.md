@@ -90,6 +90,9 @@ minute.
 If you add hardware later, for example a new heating circuit, call the action
 `oekofen_pellematic_compact.rediscover_components` - no need to re-add the integration.
 
+For a ready-made dashboard call the action `oekofen_pellematic_compact.generate_dashboard`, see
+[Dashboard](#-dashboard-example).
+
 ## 🩺 Diagnostics & Predictive Warnings
 
 Your boiler only reports a fault once it gives up. Long before that it starts working around

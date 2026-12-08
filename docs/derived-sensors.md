@@ -2,6 +2,11 @@
 
 The integration exposes the raw sensors needed to derive your own values — for example pellet consumption in kg (`sensor.pellematic_pe1_storage_fill_today`, `sensor.pellematic_pe1_storage_fill_yesterday`, `sensor.pellematic_pe1_l_storage_fill`). Anything that's a fixed-constant calculation on top of those (gas-equivalent volume, CO₂ avoided, cost per day, ...) is best done as a Home Assistant **Template Helper** so you can pick the constants that match your pellet quality and local gas tariff.
 
+> **Entity IDs in the examples.** The examples name entities after their key in Ökofen's
+> interface (`sensor.pellematic_<component>_<key>`). Your entity IDs differ: Home Assistant derives
+> them from the texts your boiler reports. Look them up under **Settings → Devices & services →
+> Ökofen Pellematic & GreenFOX → Entities** and replace them.
+
 ## Converting kg of pellets to m³ of natural gas (equivalent energy)
 
 1. Go to **Settings → Devices & services → Helpers → Create helper → Template → Template a sensor**.

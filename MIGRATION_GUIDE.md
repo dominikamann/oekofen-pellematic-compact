@@ -36,15 +36,21 @@ Common patterns that are automatically detected and preserved:
 
 ## For New Installations
 
-If you're installing this integration for the first time, entity IDs will be created using the **new standardized format**:
+Every entity has a stable **unique ID** of the form `{hub_name}_{component}_{key}`, for example
+`pellematic_pe1_L_temp_act`. The key is the name of the value in Ökofen's interface, so it is the
+same in every language and firmware.
 
-### Format: `{platform}.{hub_name}_{component}_{key}`
+The **entity ID** you see and use in Home Assistant is derived from the entity's name, and the
+name contains the text the boiler reports in its own language. A new installation therefore gets
+entity IDs such as `sensor.pellematic_pellematic_1_kesseltemperatur` on a German Touch and other
+ones on a French or English Touch. Find yours under **Settings → Devices & services → Ökofen
+Pellematic & GreenFOX → Entities**; you can rename any of them there.
 
-Examples:
-- `sensor.pellematic_pe1_L_temp_act` (Pellematic 1 Temperature)
-- `sensor.pellematic_hk1_L_roomtemp_act` (Heating Circuit 1 Room Temperature)
-- `sensor.pellematic_ww1_L_temp_act` (Hot Water 1 Temperature)
-- `climate.pellematic_hk1_climate` (Heating Circuit 1 Climate Control)
+The diagnostics entities are the exception: the integration creates them itself, with fixed
+entity IDs such as `sensor.pellematic_diagnosis` and `sensor.pellematic_pe1_flue_gas_index`.
+
+The dashboard action ([docs/dashboard.md](docs/dashboard.md)) looks entities up by their unique
+ID, so it works with whatever entity IDs your installation has.
 
 ### Component Prefixes
 

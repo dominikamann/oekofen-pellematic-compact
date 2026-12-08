@@ -58,32 +58,82 @@ diagnostics module has seen enough heating hours; until then the curve card show
 
 ## Install
 
-1. Install button-card and apexcharts-card through HACS and reload the browser.
-2. Open **Developer tools → Actions**, choose **Ökofen Pellematic & GreenFOX: Generate
-   dashboard** and press **Perform action**. The response is your dashboard view.
+It takes about five minutes.
 
-   ```yaml
-   action: oekofen_pellematic_compact.generate_dashboard
-   data:
-     language: en          # de, en or fr; default: the language of Home Assistant
-     pellet_price: 0.27    # optional: shows what was burned today in money
-     ash_box_kg: 7         # optional: capacity of your ash box, default 7 kg
-   ```
+### 1. Install the two cards
 
-3. Click into the **Response** field, select everything (Ctrl+A or ⌘A) and copy it. Do not use
-   the button "Copy to clipboard as template": it wraps the response for use in a template.
-4. Open your dashboard, choose **Edit dashboard** and add a new view with the **+** next to the
-   view tabs. In the dialog choose **⋮ → Edit in YAML**, replace everything there with the copied
-   response and save.
+In HACS search for **button-card** and **apexcharts-card**, download both and reload the browser
+(Ctrl+F5 or ⌘⇧R). Without them the dashboard shows "Custom element doesn't exist".
 
-If copying from the response field is awkward, add `save_file: true`: the view is then also
-written to `oekofen_pellematic_dashboard.yaml` in the Home Assistant config folder (one file,
-overwritten by every call).
+### 2. Generate the view
 
-Right after installing the integration the entities have no values yet; the action then says so
-instead of returning an empty view. Try again a minute later.
+1. Open **Developer tools → Actions** (in older Home Assistant versions the tab is called
+   *Services*).
+2. In the action field type "dashboard" and choose
+   **Ökofen Pellematic & GreenFOX: Generate dashboard**.
+3. Optional: tick the fields you want to set.
 
-With more than one Ökofen installation, add `config_entry_id` to say which one.
+   | Field | What it does | Default |
+   |---|---|---|
+   | Language | `de`, `en` or `fr` | The language of Home Assistant, English if there is no translation for it |
+   | Pellet price per kg | Shows what was burned today in money, in the currency of Home Assistant | No cost shown |
+   | Ash box capacity | The "full" mark of the ash box card | 7 kg |
+   | Also save as file | Writes the view to `oekofen_pellematic_dashboard.yaml` in the config folder as well | Off |
+   | Installation | Only with more than one Ökofen installation: which one | The only one |
+
+4. Press **Perform action**. The **Response** below is your dashboard view.
+
+The same in YAML mode:
+
+```yaml
+action: oekofen_pellematic_compact.generate_dashboard
+data:
+  language: en
+  pellet_price: 0.27
+  ash_box_kg: 7
+```
+
+### 3. Copy the response
+
+Click into the **Response** field, select everything (Ctrl+A or ⌘A) and copy it. Do not use the
+button "Copy to clipboard as template": it wraps the response for use in a template.
+
+If that is awkward (on a phone, for example), run the action again with **Also save as file**
+and take the text from `oekofen_pellematic_dashboard.yaml` in the config folder, with the File
+editor or Studio Code Server add-on. The file is overwritten by every call.
+
+### 4. Add it as a view
+
+1. Open the dashboard that should get the view and choose **✏️ Edit dashboard** (top right).
+2. Press the **+** next to the view tabs.
+3. In the dialog choose **⋮ → Edit in YAML**.
+4. Delete what is there, paste the copied response and **Save**.
+
+If you prefer the **Raw configuration editor**: the response is one view, so it goes under
+`views:` as a list entry. Put `- ` in front of its first line (`- title: …`) and indent all
+following lines by two more spaces.
+
+### After changes to your installation
+
+The dashboard is a snapshot. Generate it again and replace the view when
+
+- you added a component (first run the `rediscover_components` action),
+- the ash box card is missing: it needs the boiler's first daily log, which arrives within a day
+  of the first start with v4.7 or newer,
+- a new version of the integration brings new cards.
+
+Changes you made by hand are not carried over, so keep them in a separate view or note them.
+
+### If something is off
+
+| What you see | Reason and remedy |
+|---|---|
+| "Custom element doesn't exist: button-card" (or apexcharts-card) | The card is not installed or the browser still has the old page: step 1, then reload |
+| The action answers "no values of a boiler, heat pump or heating circuit found" | The entities have no values yet, right after installing or restarting. Wait a minute and try again |
+| "config_entry_id is needed" | You have more than one Ökofen installation: choose which one in the field **Installation** |
+| A card or row you expected is missing | The entity behind it is disabled, or your firmware does not report the value. Enable the entity and generate again |
+| A chart stays empty | apexcharts-card reads the recorder: new entities need some hours of history |
+| Texts of the boiler are in another language than the dashboard | Status texts come from the Touch in its own language, findings of the diagnostics module in the language of Home Assistant |
 
 ### Why not simply a file to copy?
 
@@ -105,19 +155,77 @@ a section, add your own entities. Two values you may want to adjust later are pl
 in the cards: `const price = …` in the pellet store card and `const max = …` (ash box capacity)
 in the ash box card.
 
-### Languages
+## Translating
 
-German, English and French are included. The texts live in one file per language,
-[`dashboard/translations/`](../custom_components/oekofen_pellematic_compact/dashboard/translations),
-as pairs of the German text and its translation. Corrections and further languages are welcome
-as a pull request: copy `en.json` to `<language>.json` and translate the values. Texts that come
-from the boiler (status texts) and from the diagnostics module follow their own language
-settings.
+German, English and French are included. The texts live in one file per language in
+[`dashboard/translations/`](../custom_components/oekofen_pellematic_compact/dashboard/translations):
+`en.json`, `fr.json`. German is the language of the template and needs no file.
 
-For contributors: the view is generated from
-[`dashboard/view.yaml`](../custom_components/oekofen_pellematic_compact/dashboard/view.yaml);
-`tools/generate_dashboard.py` renders it for any saved response of a boiler, and the tests
-render and run it for every installation in `tests/fixtures`.
+Each line is a pair: the German text as it stands in the template, and its translation.
+
+```json
+"Kessel": "Chaudière",
+"reicht ca. ${days} Tage bis zur Warnung": "environ ${days} jours avant l’alerte",
+```
+
+To improve a translation, change the right-hand side and open a pull request. For a new
+language copy `en.json` to `<code>.json` (for example `it.json`) and translate every value.
+The rules, all checked by the tests:
+
+- **Leave the left-hand side alone.** It is the key the generator looks up.
+- **Keep code as it is.** Anything in `${…}` and every HTML tag (`<b>`) must appear unchanged in
+  the translation; you may move it within the sentence.
+- **No `'`, `"`, backtick or backslash**, and no `: ` or ` #`. The text lands inside the code of
+  the cards, where these characters end a string. Use the typographic apostrophe `’` instead.
+- **Keep it short.** Labels sit in narrow tiles and badges; a translation much longer than the
+  German wraps or gets cut.
+- Use the terms the Ökofen controller uses in your language.
+
+A new language also needs one line in `LOCALES` in `dashboard/__init__.py` (number and date
+format) and an entry in the language list of `services.yaml`.
+
+Not part of these files: status texts come from the boiler in its own language, findings come
+from the diagnostics module in the language of Home Assistant.
+
+## Changing the template (contributors)
+
+The view is generated from
+[`dashboard/view.yaml`](../custom_components/oekofen_pellematic_compact/dashboard/view.yaml), a
+dashboard view written for a reference installation: device name "Pellematic", one of every
+component, German texts.
+
+| In the template | Meaning |
+|---|---|
+| `sensor.pellematic_hk1_l_flowtemp_act` | An entity, written as `<domain>.pellematic_<component>_<API key>`. The generator replaces it by the entity ID of the installation |
+| `⟦Kessel⟧` | A text to translate |
+| `x_each: hk` on a card, section or chart line | Repeat for every heating circuit; `hk1` becomes `hk2` in the copy, `⟪hk⟫` becomes " 2" (nothing with a single circuit) |
+| `x_if:` / `x_unless:` with an entity or a family (`pu`) | Keep only if it exists / does not exist |
+| `⟪each:hk⟫`, `⟪if:…⟫`, `⟪unless:…⟫` at the end of a line of card code | The same for that one line |
+| `«pellet_price»`, `«ash_box_kg»` | The options of the action |
+
+A tile or chart line whose `entity` does not exist is left out without any directive. In card
+code the ID of a missing entity becomes `null`, which the helper functions treat as "no such
+entity".
+
+After a change:
+
+```bash
+# render for any saved response of a boiler
+.venv/bin/python tools/generate_dashboard.py tests/fixtures/api_response_base_da.json --language en
+
+# new or changed texts need an entry in every translations/*.json, then:
+.venv/bin/python -m pytest tests/unit/test_dashboard.py tests/unit/test_dashboard_service.py
+
+# the documented examples are generated; the tests say so when they are stale
+for l in de en fr; do
+  .venv/bin/python tools/generate_dashboard.py tests/fixtures/api_response_base_da.json \
+    --language $l -o docs/dashboard-view$([ $l = de ] || echo .$l).yaml
+done
+```
+
+The tests render the view for every installation in `tests/fixtures` in every language, check
+that it names no entity the installation does not have, and run the code of every card in
+Node.js the way button-card does.
 
 ## Ideas for your own setup
 

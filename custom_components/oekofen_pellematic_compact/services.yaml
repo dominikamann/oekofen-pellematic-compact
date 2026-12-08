@@ -19,10 +19,12 @@ generate_dashboard:
     need button-card and apexcharts-card from HACS.
   fields:
     config_entry_id:
-      name: Config Entry ID
+      name: Installation
       description: Only needed if you have more than one Ökofen installation.
       required: false
-      example: "abc123def456"
+      selector:
+        config_entry:
+          integration: oekofen_pellematic_compact
     language:
       name: Language
       description: Language of the texts in the dashboard. Default is the language of Home Assistant, English if there is no translation for it.
