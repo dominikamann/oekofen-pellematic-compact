@@ -4,7 +4,7 @@ The integration exposes the raw sensors needed to derive your own values — for
 
 > **Entity IDs in the examples.** The examples name entities after their key in Ökofen's
 > interface (`sensor.pellematic_<component>_<key>`). Your entity IDs differ: Home Assistant derives
-> them from the texts your boiler reports. Look them up under **Settings → Devices & services →
+> them from the texts your boiler reports (see [Entity IDs](../MIGRATION_GUIDE.md#entity-ids-of-a-new-installation)). Look them up under **Settings → Devices & services →
 > Ökofen Pellematic & GreenFOX → Entities** and replace them.
 
 ## Converting kg of pellets to m³ of natural gas (equivalent energy)

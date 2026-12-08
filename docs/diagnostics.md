@@ -173,7 +173,7 @@ content: >
 
 > **Entity IDs in the examples.** The examples in this section name entities after their key in Ökofen's
 > interface (`sensor.pellematic_<component>_<key>`). Your entity IDs differ: Home Assistant derives
-> them from the texts your boiler reports. Look them up under **Settings → Devices & services →
+> them from the texts your boiler reports (see [Entity IDs](../MIGRATION_GUIDE.md#entity-ids-of-a-new-installation)). Look them up under **Settings → Devices & services →
 > Ökofen Pellematic & GreenFOX → Entities** and replace them.
 
 Heating circuits (`hk`), hot water (`ww`), buffers (`pu`) and solar circuits (`sk`) report their
