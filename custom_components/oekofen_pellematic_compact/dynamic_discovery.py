@@ -228,6 +228,16 @@ def parse_select_options(format_str: str) -> list[str]:
     return options
 
 
+# Temperatures whose key does not say so. Firmware without metadata reports them
+# in tenths like every other temperature ("638" for a buffer at 63.8 °C); without
+# the device class they were passed on unscaled.
+UNITLESS_TEMPERATURE_KEYS = frozenset({
+    "l_tpo_act", "l_tpo_set", "l_tpm_act", "l_tpm_set",  # buffer top / middle
+    "l_spu",  # solar: tank bottom
+    "l_ambient",  # outside
+})
+
+
 def infer_device_class(data: dict, key: str) -> Optional[str]:
     """Infer device class from unit and key name."""
     unit = data.get("unit", "")
@@ -275,6 +285,8 @@ def infer_device_class(data: dict, key: str) -> Optional[str]:
     
     # Try to infer from text/key
     if "temp" in text or "temp" in key_lower:
+        return SensorDeviceClass.TEMPERATURE
+    if not unit and key_lower in UNITLESS_TEMPERATURE_KEYS:
         return SensorDeviceClass.TEMPERATURE
     
     if "error" in text or "fehler" in text or "error" in key_lower:
