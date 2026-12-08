@@ -11,12 +11,13 @@ rediscover_components:
       example: "abc123def456"
 
 generate_dashboard:
-  name: Generate dashboard
+  name: Generate dashboard (experimental)
   description: >-
     Returns a ready-made dashboard view for your installation: only the components
     you have, with your entity IDs, in the language you choose. Copy the response
     into a new dashboard view (Edit dashboard, add a view, Edit in YAML). The cards
-    need button-card and apexcharts-card from HACS.
+    need button-card and apexcharts-card from HACS. Experimental: please report errors
+    and ideas as an issue or discussion on GitHub.
   fields:
     config_entry_id:
       name: Installation
