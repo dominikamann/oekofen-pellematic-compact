@@ -15,8 +15,10 @@ import voluptuous as vol
 import homeassistant.helpers.config_validation as cv
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_NAME, CONF_HOST, CONF_SCAN_INTERVAL
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 from .migration import async_migrate_entity_ids, async_check_and_warn_entity_changes, ENTITY_WARNING_SHOWN_KEY, MIGRATION_NOTIFICATION_SHOWN_KEY
 from .const import (
@@ -692,6 +694,116 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             "rediscover_components",
             handle_rediscover_components,
         )
+
+    async def handle_generate_dashboard(call: ServiceCall) -> ServiceResponse:
+        """Return the dashboard view for an installation, optionally save it too."""
+        from . import dashboard
+
+        entry = _dashboard_entry(hass, call.data.get("config_entry_id"))
+        available = await hass.async_add_executor_job(dashboard.languages)
+        language = (call.data.get("language") or "").strip().lower() or _dashboard_language(
+            hass.config.language, available
+        )
+        if language not in available:
+            raise ServiceValidationError(
+                f"no dashboard translation for '{language}', available: {', '.join(available)}"
+            )
+        entities = dashboard_entities(hass, entry)  # reads the registry: event loop only
+
+        def build():
+            view = dashboard.generate(
+                entities,
+                language,
+                pellet_price=call.data.get("pellet_price"),
+                ash_box_kg=call.data.get("ash_box_kg"),
+            )
+            if call.data.get("save_file"):
+                _write_text(hass.config.path(DASHBOARD_FILE), dashboard.to_yaml(view))
+            return view
+
+        try:
+            view = await hass.async_add_executor_job(build)
+        except dashboard.DashboardError as err:
+            raise ServiceValidationError(str(err)) from err
+        except OSError as err:
+            raise HomeAssistantError(f"could not write {DASHBOARD_FILE}: {err}") from err
+        if call.data.get("save_file"):
+            _LOGGER.info("Dashboard for '%s' written to %s", entry.data[CONF_NAME], hass.config.path(DASHBOARD_FILE))
+        return view
+
+    if not hass.services.has_service(DOMAIN, "generate_dashboard"):
+        hass.services.async_register(
+            DOMAIN,
+            "generate_dashboard",
+            handle_generate_dashboard,
+            schema=GENERATE_DASHBOARD_SCHEMA,
+            supports_response=SupportsResponse.ONLY,
+        )
+
+
+DASHBOARD_FILE = "oekofen_pellematic_dashboard.yaml"
+
+GENERATE_DASHBOARD_SCHEMA = vol.Schema({
+    vol.Optional("config_entry_id"): cv.string,
+    vol.Optional("language"): cv.string,
+    vol.Optional("pellet_price"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1000)),
+    vol.Optional("ash_box_kg"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1000, min_included=False)),
+    vol.Optional("save_file", default=False): cv.boolean,
+})
+
+
+def _write_text(path: str, text: str) -> None:
+    with open(path, "w", encoding="utf-8") as file:
+        file.write(text)
+
+
+def _dashboard_entry(hass: HomeAssistant, entry_id: Optional[str]) -> ConfigEntry:
+    """The installation a dashboard is asked for; the only one if none is named."""
+    if entry_id:
+        entry = hass.config_entries.async_get_entry(entry_id)
+        if entry is None or entry.domain != DOMAIN:
+            raise ServiceValidationError(f"'{entry_id}' is no Ökofen config entry")
+        return entry
+    entries = hass.config_entries.async_entries(DOMAIN)
+    if len(entries) != 1:
+        raise ServiceValidationError(
+            "config_entry_id is needed: there is "
+            + ("no Ökofen installation" if not entries else "more than one Ökofen installation")
+        )
+    return entries[0]
+
+
+def _dashboard_language(configured: Optional[str], available: list) -> str:
+    """Home Assistant's language if the dashboard is translated to it, else English."""
+    code = (configured or "").split("-")[0].lower()
+    return code if code in available else "en"
+
+
+def dashboard_entities(hass: HomeAssistant, entry: ConfigEntry) -> Dict[str, str]:
+    """Template ID -> entity ID for every entity of an installation the dashboard can use.
+
+    Goes through the unique IDs of the entity registry, so it finds entities
+    that were renamed by hand or still carry their version 3 IDs. Left out:
+    disabled entities, registry entries nothing stands behind any more (a
+    removed component), and temperatures without a unit - firmware without
+    metadata reports those as raw tenths, which a card would show as 638 °C.
+    """
+    from .dashboard import canonical_id, needs_unit
+
+    hub_name = entry.data[CONF_NAME]
+    registry = er.async_get(hass)
+    entities: Dict[str, str] = {}
+    for item in er.async_entries_for_config_entry(registry, entry.entry_id):
+        state = hass.states.get(item.entity_id)
+        if item.disabled_by is not None or state is None:
+            continue
+        canonical = canonical_id(item.domain, item.unique_id, hub_name)
+        if not canonical:
+            continue
+        if item.domain == "sensor" and needs_unit(canonical) and not state.attributes.get("unit_of_measurement"):
+            continue
+        entities[canonical] = item.entity_id
+    return entities
 
 
 async def rediscover_and_update_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:

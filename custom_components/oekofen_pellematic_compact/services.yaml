@@ -9,3 +9,58 @@ rediscover_components:
       description: The configuration entry ID to update (optional, updates all if not specified)
       required: false
       example: "abc123def456"
+
+generate_dashboard:
+  name: Generate dashboard
+  description: >-
+    Returns a ready-made dashboard view for your installation: only the components
+    you have, with your entity IDs, in the language you choose. Copy the response
+    into a new dashboard view (Edit dashboard, add a view, Edit in YAML). The cards
+    need button-card and apexcharts-card from HACS.
+  fields:
+    config_entry_id:
+      name: Config Entry ID
+      description: Only needed if you have more than one Ökofen installation.
+      required: false
+      example: "abc123def456"
+    language:
+      name: Language
+      description: Language of the texts in the dashboard. Default is the language of Home Assistant, English if there is no translation for it.
+      required: false
+      selector:
+        select:
+          options:
+            - label: Deutsch
+              value: de
+            - label: English
+              value: en
+            - label: Français
+              value: fr
+    pellet_price:
+      name: Pellet price per kg
+      description: If set, the pellet card also shows what was burned today in money (for example 0.27).
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 5
+          step: 0.01
+          mode: box
+    ash_box_kg:
+      name: Ash box capacity
+      description: How much ash the ash box holds, for the ash card. Default 7 kg.
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 50
+          step: 0.5
+          unit_of_measurement: kg
+          mode: box
+    save_file:
+      name: Also save as file
+      description: Additionally writes the view to oekofen_pellematic_dashboard.yaml in the Home Assistant config folder.
+      required: false
+      default: false
+      selector:
+        boolean:
