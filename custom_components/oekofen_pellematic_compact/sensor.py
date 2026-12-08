@@ -479,6 +479,11 @@ class PellematicSensor(SensorEntity):
             return current_value
 
         # Unit-based fallback scaling for old firmware that has no 'factor'.
+        # Raw values come as whole numbers (tenths of a degree). A decimal
+        # number is already in its unit: the heat pump reports 12.2 for
+        # 12.2 °C, and int() would have made 1.2 of it.
+        if isinstance(current_value, float):
+            return current_value
         try:
             if getattr(self, "_attr_device_class", None) == SensorDeviceClass.TEMPERATURE:
                 return int(current_value) / 10
