@@ -1255,7 +1255,92 @@ sections:
     heading: ⟦Bedienung⟧
     icon: mdi:tune-variant
     heading_style: subtitle
+    badges:
+    - type: entity
+      entity: lock.pellematic_dashboard_controls
+      show_state: false
+      show_icon: true
+      icon: mdi:lock
+      color: grey
+      tap_action:
+        action: none
+      visibility:
+      - condition: state
+        entity: lock.pellematic_dashboard_controls
+        state: locked
+    - type: entity
+      entity: lock.pellematic_dashboard_controls
+      show_state: true
+      show_icon: true
+      icon: mdi:lock-open-variant
+      color: green
+      state_content: name
+      name: ⟦sperren⟧
+      tap_action:
+        action: perform-action
+        perform_action: switch.turn_off
+        target:
+          entity_id: switch.pellematic_dashboard_controls
+      visibility:
+      - condition: state
+        entity: lock.pellematic_dashboard_controls
+        state: unlocked
+    - type: entity
+      entity: switch.pellematic_dashboard_controls
+      show_state: false
+      show_icon: true
+      icon: mdi:chevron-down
+      color: grey
+      tap_action:
+        action: perform-action
+        perform_action: switch.turn_on
+        target:
+          entity_id: switch.pellematic_dashboard_controls
+      visibility:
+      - condition: state
+        entity: switch.pellematic_dashboard_controls
+        state: 'off'
+    - type: entity
+      entity: switch.pellematic_dashboard_controls
+      show_state: false
+      show_icon: true
+      icon: mdi:chevron-up
+      color: grey
+      tap_action:
+        action: perform-action
+        perform_action: switch.turn_off
+        target:
+          entity_id: switch.pellematic_dashboard_controls
+      visibility:
+      - condition: state
+        entity: switch.pellematic_dashboard_controls
+        state: 'on'
   - type: tile
+    x_if: lock.pellematic_dashboard_controls
+    entity: lock.pellematic_dashboard_controls
+    name: ⟦PIN eingeben zum Entsperren⟧
+    icon: mdi:form-textbox-password
+    features:
+    - type: lock-commands
+    features_position: bottom
+    vertical: false
+    grid_options:
+      columns: 12
+    visibility:
+    - condition: state
+      entity: switch.pellematic_dashboard_controls
+      state: 'on'
+    - condition: state
+      entity: lock.pellematic_dashboard_controls
+      state: locked
+  - type: tile
+    visibility:
+    - condition: state
+      entity: switch.pellematic_dashboard_controls
+      state: 'on'
+    - condition: state
+      entity: lock.pellematic_dashboard_controls
+      state: unlocked
     entity: select.pellematic_system_mode
     name: ⟦Anlage Betriebsart⟧
     grid_options:
@@ -1266,6 +1351,13 @@ sections:
     - type: select-options
     icon: mdi:power-settings
   - type: tile
+    visibility:
+    - condition: state
+      entity: switch.pellematic_dashboard_controls
+      state: 'on'
+    - condition: state
+      entity: lock.pellematic_dashboard_controls
+      state: unlocked
     entity: select.pellematic_hk1_mode_auto
     x_each: hk
     name: ⟦Heizkreis Betriebsart⟧⟪hk⟫
@@ -1277,6 +1369,13 @@ sections:
     - type: select-options
     icon: mdi:radiator
   - type: tile
+    visibility:
+    - condition: state
+      entity: switch.pellematic_dashboard_controls
+      state: 'on'
+    - condition: state
+      entity: lock.pellematic_dashboard_controls
+      state: unlocked
     entity: number.pellematic_hk1_temp_heat
     x_each: hk
     name: ⟦Raumtemp Heizen⟧⟪hk⟫
@@ -1289,6 +1388,13 @@ sections:
       style: buttons
     icon: mdi:home-thermometer
   - type: tile
+    visibility:
+    - condition: state
+      entity: switch.pellematic_dashboard_controls
+      state: 'on'
+    - condition: state
+      entity: lock.pellematic_dashboard_controls
+      state: unlocked
     entity: number.pellematic_hk1_temp_setback
     x_each: hk
     name: ⟦Raumtemp Absenken⟧⟪hk⟫
@@ -1301,6 +1407,13 @@ sections:
       style: buttons
     icon: mdi:home-thermometer-outline
   - type: tile
+    visibility:
+    - condition: state
+      entity: switch.pellematic_dashboard_controls
+      state: 'on'
+    - condition: state
+      entity: lock.pellematic_dashboard_controls
+      state: unlocked
     entity: select.pellematic_ww1_mode_auto
     x_each: ww
     name: ⟦Warmwasser Betriebsart⟧⟪ww⟫
@@ -1312,6 +1425,13 @@ sections:
     - type: select-options
     icon: mdi:shower-head
   - type: tile
+    visibility:
+    - condition: state
+      entity: switch.pellematic_dashboard_controls
+      state: 'on'
+    - condition: state
+      entity: lock.pellematic_dashboard_controls
+      state: unlocked
     entity: select.pellematic_ww1_heat_once
     x_each: ww
     name: ⟦Warmwasser einmal laden⟧⟪ww⟫
@@ -1323,6 +1443,13 @@ sections:
     - type: select-options
     icon: mdi:water-boiler
   - type: tile
+    visibility:
+    - condition: state
+      entity: switch.pellematic_dashboard_controls
+      state: 'on'
+    - condition: state
+      entity: lock.pellematic_dashboard_controls
+      state: unlocked
     entity: number.pellematic_ww1_temp_max_set
     x_each: ww
     name: ⟦Warmwasser Soll⟧⟪ww⟫
@@ -1335,6 +1462,13 @@ sections:
       style: buttons
     icon: mdi:thermometer-water
   - type: tile
+    visibility:
+    - condition: state
+      entity: switch.pellematic_dashboard_controls
+      state: 'on'
+    - condition: state
+      entity: lock.pellematic_dashboard_controls
+      state: unlocked
     entity: number.pellematic_ww1_temp_min_set
     x_each: ww
     name: ⟦Warmwasser Min⟧⟪ww⟫
@@ -1347,6 +1481,13 @@ sections:
       style: buttons
     icon: mdi:thermometer-low
   - type: tile
+    visibility:
+    - condition: state
+      entity: switch.pellematic_dashboard_controls
+      state: 'on'
+    - condition: state
+      entity: lock.pellematic_dashboard_controls
+      state: unlocked
     entity: select.pellematic_hk1_oekomode
     x_each: hk
     name: ⟦Öko-Modus Heizkreis⟧⟪hk⟫
@@ -1358,6 +1499,13 @@ sections:
     - type: select-options
     icon: mdi:leaf
   - type: tile
+    visibility:
+    - condition: state
+      entity: switch.pellematic_dashboard_controls
+      state: 'on'
+    - condition: state
+      entity: lock.pellematic_dashboard_controls
+      state: unlocked
     entity: select.pellematic_wp1_mode
     x_each: wp
     name: ⟦Wärmepumpe Betriebsart⟧⟪wp⟫
@@ -1369,6 +1517,13 @@ sections:
     - type: select-options
     icon: mdi:heat-pump
   - type: tile
+    visibility:
+    - condition: state
+      entity: switch.pellematic_dashboard_controls
+      state: 'on'
+    - condition: state
+      entity: lock.pellematic_dashboard_controls
+      state: unlocked
     entity: select.pellematic_sk1_mode
     x_each: sk
     name: ⟦Solar Betriebsart⟧⟪sk⟫
@@ -1380,6 +1535,13 @@ sections:
     - type: select-options
     icon: mdi:solar-power-variant
   - type: tile
+    visibility:
+    - condition: state
+      entity: switch.pellematic_dashboard_controls
+      state: 'on'
+    - condition: state
+      entity: lock.pellematic_dashboard_controls
+      state: unlocked
     entity: button.pellematic_pe1_maintenance_done
     x_each: pe
     name: ⟦Wartung / Reinigung erledigt⟧⟪pe⟫

@@ -1053,7 +1053,42 @@ sections:
     heading: Bedienung
     icon: mdi:tune-variant
     heading_style: subtitle
+    badges:
+    - type: entity
+      entity: switch.pellematic_dashboard_controls
+      show_state: false
+      show_icon: true
+      icon: mdi:chevron-down
+      color: grey
+      tap_action:
+        action: perform-action
+        perform_action: switch.turn_on
+        target:
+          entity_id: switch.pellematic_dashboard_controls
+      visibility:
+      - condition: state
+        entity: switch.pellematic_dashboard_controls
+        state: 'off'
+    - type: entity
+      entity: switch.pellematic_dashboard_controls
+      show_state: false
+      show_icon: true
+      icon: mdi:chevron-up
+      color: grey
+      tap_action:
+        action: perform-action
+        perform_action: switch.turn_off
+        target:
+          entity_id: switch.pellematic_dashboard_controls
+      visibility:
+      - condition: state
+        entity: switch.pellematic_dashboard_controls
+        state: 'on'
   - type: tile
+    visibility:
+    - condition: state
+      entity: switch.pellematic_dashboard_controls
+      state: 'on'
     entity: select.pellematic_system_mode
     name: Anlage Betriebsart
     grid_options:
@@ -1064,6 +1099,10 @@ sections:
     - type: select-options
     icon: mdi:power-settings
   - type: tile
+    visibility:
+    - condition: state
+      entity: switch.pellematic_dashboard_controls
+      state: 'on'
     entity: select.pellematic_hk1_mode_auto
     name: Heizkreis Betriebsart
     grid_options:
@@ -1074,6 +1113,10 @@ sections:
     - type: select-options
     icon: mdi:radiator
   - type: tile
+    visibility:
+    - condition: state
+      entity: switch.pellematic_dashboard_controls
+      state: 'on'
     entity: number.pellematic_hk1_temp_heat
     name: Raumtemp Heizen
     grid_options:
@@ -1085,6 +1128,10 @@ sections:
       style: buttons
     icon: mdi:home-thermometer
   - type: tile
+    visibility:
+    - condition: state
+      entity: switch.pellematic_dashboard_controls
+      state: 'on'
     entity: number.pellematic_hk1_temp_setback
     name: Raumtemp Absenken
     grid_options:
@@ -1096,6 +1143,10 @@ sections:
       style: buttons
     icon: mdi:home-thermometer-outline
   - type: tile
+    visibility:
+    - condition: state
+      entity: switch.pellematic_dashboard_controls
+      state: 'on'
     entity: select.pellematic_ww1_mode_auto
     name: Warmwasser Betriebsart
     grid_options:
@@ -1106,6 +1157,10 @@ sections:
     - type: select-options
     icon: mdi:shower-head
   - type: tile
+    visibility:
+    - condition: state
+      entity: switch.pellematic_dashboard_controls
+      state: 'on'
     entity: select.pellematic_ww1_heat_once
     name: Warmwasser einmal laden
     grid_options:
@@ -1116,6 +1171,10 @@ sections:
     - type: select-options
     icon: mdi:water-boiler
   - type: tile
+    visibility:
+    - condition: state
+      entity: switch.pellematic_dashboard_controls
+      state: 'on'
     entity: number.pellematic_ww1_temp_max_set
     name: Warmwasser Soll
     grid_options:
@@ -1127,6 +1186,10 @@ sections:
       style: buttons
     icon: mdi:thermometer-water
   - type: tile
+    visibility:
+    - condition: state
+      entity: switch.pellematic_dashboard_controls
+      state: 'on'
     entity: number.pellematic_ww1_temp_min_set
     name: Warmwasser Min
     grid_options:
@@ -1138,6 +1201,10 @@ sections:
       style: buttons
     icon: mdi:thermometer-low
   - type: tile
+    visibility:
+    - condition: state
+      entity: switch.pellematic_dashboard_controls
+      state: 'on'
     entity: select.pellematic_hk1_oekomode
     name: Öko-Modus Heizkreis
     grid_options:
@@ -1148,6 +1215,10 @@ sections:
     - type: select-options
     icon: mdi:leaf
   - type: tile
+    visibility:
+    - condition: state
+      entity: switch.pellematic_dashboard_controls
+      state: 'on'
     entity: button.pellematic_pe1_maintenance_done
     name: Wartung / Reinigung erledigt
     icon: mdi:wrench-check

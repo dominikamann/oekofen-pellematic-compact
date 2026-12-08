@@ -78,6 +78,8 @@ def entities_from_response(data: dict, name: str = REFERENCE, with_log: bool = T
         if re.fullmatch(r"hk\d+", component) and isinstance(data[component], dict):
             unique_ids.append(("climate", f"{hub}_{component}_climate"))
 
+    unique_ids.append(("switch", f"{hub}_dashboard_controls"))
+
     monitor = MagicMock()
     monitor.diagnosis = Diagnosis({}, "en")
     if with_log:

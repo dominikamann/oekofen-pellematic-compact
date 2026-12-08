@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Verbindung zur \u00d6kofen-Heizung herstellen",
+        "title": "Verbindung zur Ökofen-Heizung herstellen",
         "description": "Geben Sie die JSON-API URL ein (z.B. {example_url}). Das System erkennt automatisch Ihre Konfiguration.\n\n{charset_warning}",
         "data": {
           "host": "JSON-API URL (inkl. Passwort)",
@@ -134,7 +134,7 @@
         }
       }
     },
-	"switch": {
+    "switch": {
       "onoff": {
         "state": {
           "0_off": "0 - Aus",
@@ -146,6 +146,14 @@
           "0_prog1": "0 - Programm 1",
           "1_prog2": "1 - Programm 2"
         }
+      },
+      "dashboard_controls": {
+        "name": "Dashboard: Bedienung anzeigen"
+      }
+    },
+    "lock": {
+      "dashboard_controls": {
+        "name": "Dashboard: Bedienung"
       }
     }
   },

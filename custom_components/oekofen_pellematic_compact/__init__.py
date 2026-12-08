@@ -78,7 +78,7 @@ CONFIG_SCHEMA = vol.Schema(
     {DOMAIN: vol.Schema({cv.slug: PELLEMATIC_SCHEMA})}, extra=vol.ALLOW_EXTRA
 )
 
-PLATFORMS = ["sensor", "binary_sensor", "select", "number", "climate", "button"]
+PLATFORMS = ["sensor", "binary_sensor", "select", "number", "climate", "button", "switch", "lock"]
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
@@ -709,6 +709,18 @@ async def async_setup_services(hass: HomeAssistant) -> None:
                 f"no dashboard translation for '{language}', available: {', '.join(available)}"
             )
         entities = dashboard_entities(hass, entry)  # reads the registry: event loop only
+        # The PIN lock is part of the view only when a PIN comes with this call.
+        from .lock import async_set_pin
+
+        lock = dashboard.canonical_id("lock", f"{entry.data[CONF_NAME].lower()}_dashboard_controls", entry.data[CONF_NAME])
+        entities.pop(lock, None)
+        if call.data.get("pin"):
+            switch = lock.replace("lock.", "switch.", 1)
+            if switch not in entities:
+                raise ServiceValidationError(
+                    "The PIN needs the switch 'Dashboard: show controls' of this installation; it is disabled"
+                )
+            entities[lock] = await async_set_pin(hass, entry, call.data["pin"])
 
         def build():
             view = dashboard.generate(
@@ -748,6 +760,7 @@ GENERATE_DASHBOARD_SCHEMA = vol.Schema({
     vol.Optional("language"): cv.string,
     vol.Optional("pellet_price"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1000)),
     vol.Optional("ash_box_kg"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1000, min_included=False)),
+    vol.Optional("pin"): vol.All(cv.string, vol.Match(r"^\d{4,8}$", msg="the PIN must be 4 to 8 digits")),
     vol.Optional("save_file", default=False): cv.boolean,
 })
 

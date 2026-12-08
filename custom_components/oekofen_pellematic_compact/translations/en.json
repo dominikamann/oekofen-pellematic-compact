@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Connect to your \u00d6kofen heating",
+        "title": "Connect to your Ökofen heating",
         "description": "Enter the JSON API URL (e.g., {example_url}). The system will automatically discover your configuration.\n\n{charset_warning}",
         "data": {
           "host": "JSON API URL (including password)",
@@ -110,13 +110,13 @@
         "name": "Pellematic {number} maintenance done"
       }
     },
-	"select": {
+    "select": {
       "heater": {
         "state": {
           "0_off": "0 - Stop",
           "1_auto": "1 - Auto",
           "2_comfort": "2 - Comfort",
-		  "3_slow": "3 - Reduced"
+          "3_slow": "3 - Reduced"
         }
       },
       "mode": {
@@ -134,7 +134,7 @@
         }
       }
     },
-	"switch": {
+    "switch": {
       "onoff": {
         "state": {
           "0_off": "0 - Off",
@@ -146,6 +146,14 @@
           "0_prog1": "0 - Program 1",
           "1_prog2": "1 - Program 2"
         }
+      },
+      "dashboard_controls": {
+        "name": "Dashboard: show controls"
+      }
+    },
+    "lock": {
+      "dashboard_controls": {
+        "name": "Dashboard: controls"
       }
     }
   },
