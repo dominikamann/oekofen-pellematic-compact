@@ -1,5 +1,5 @@
-title: Pelletheizung
-path: pelletheizung
+title: Heizung
+path: oekofen
 icon: mdi:fire
 type: sections
 max_columns: 3
@@ -33,7 +33,6 @@ sections:
         const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
         const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
         const on = (e) => S(e) && S(e).state === 'on';
-        const ago = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; if (s < 3600) return `vor ${Math.max(1, Math.round(s/60))} min`; if (s < 86400) return `vor ${Math.round(s/3600)} h`; return `vor ${Math.round(s/86400)} T`; };
         const tcol = (t) => isNaN(t) ? '#9E9E9E' : t < 35 ? '#42A5F5' : t < 50 ? '#26C6DA' : t < 65 ? '#FFA726' : '#EF5350';
         const burning = n('sensor.pellematic_pe1_l_modulation') > 0 || n('sensor.pellematic_pe1_l_fluegas') > 0;
         const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
@@ -43,19 +42,21 @@ sections:
         const dcol = {ok:'#66BB6A', learning:'#42A5F5', notice:'#FFCA28', inefficient:'#FFA726', cleaning_soon:'#FFA726', maintenance_due:'#FFA726', cleaning_due:'#EF5350', warning:'#EF5350', fault:'#EF5350'}[dstate] || '#9E9E9E';
         const err = n('sensor.pellematic_system_l_errors') > 0 || on('binary_sensor.pellematic_pe1_l_not') || on('binary_sensor.pellematic_pe1_l_stb');
         const mod = n('sensor.pellematic_pe1_l_modulation');
-        const col = err ? '#EF5350' : burning ? '#FF7043' : '#78909C';
+        const hp = n(null) > 0;
+        const active = burning || hp;
+        const col = err ? '#EF5350' : active ? '#FF7043' : '#78909C';
         const title = err ? 'Störung' : burning ? `Brenner läuft · ${fmt(mod,0)} %` : 'Brenner aus';
+        const icon = err ? 'mdi:alert-octagon' : burning ? 'mdi:fire' : hp ? 'mdi:heat-pump' : 'mdi:fire-off';
+        const sub = stext('sensor.pellematic_pe1_l_statetext');
         const tile = (ic, c, big, unit, label, small) => `
           <div style="flex:1 1 120px;min-width:110px;padding:10px 12px;border-radius:14px;background:${mix(c,12)}">
             <div style="display:flex;justify-content:flex-start;align-items:center;gap:6px;color:${c};font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.4px"><ha-icon icon="${ic}" style="--mdc-icon-size:15px"></ha-icon>${label}</div>
             <div style="margin-top:4px;font-size:22px;font-weight:650;letter-spacing:-.4px;color:var(--primary-text-color)">${big}<span style="font-size:13px;opacity:.55;margin-left:2px">${unit}</span></div>
             <div style="font-size:12px;color:var(--secondary-text-color)">${small}</div>
           </div>`;
-        const kt = n('sensor.pellematic_pe1_l_temp_act'), ks = n('sensor.pellematic_pe1_l_temp_set');
-        const po = n('sensor.pellematic_pu1_l_tpo_act'), pm = n('sensor.pellematic_pu1_l_tpm_act');
-        const vl = n('sensor.pellematic_hk1_l_flowtemp_act'), vs = n('sensor.pellematic_hk1_l_flowtemp_set');
-        const ww = n('sensor.pellematic_ww1_l_ontemp_act'), wws = n('number.pellematic_ww1_temp_max_set');
-        const at = n('sensor.pellematic_system_l_ambient');
+        const tt = (ic, e, label, small, c, d = 1) => { const v = n(e); return tile(ic, c || tcol(v), fmt(v, d), '°C', label, small); };
+        const set = (e) => isNaN(n(e)) ? '' : `Soll ${fmt(n(e),0)} °C`;
+        const also = (label, e) => isNaN(n(e)) ? '' : `${label} ${fmt(n(e))} °C`;
         const chip = (ic, c, t) => `<span style="display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:16px;font-size:13px;font-weight:500;background:${mix(c,16)};color:${c}"><ha-icon icon="${ic}" style="--mdc-icon-size:15px"></ha-icon>${t}</span>`;
         const chips = [];
         const SC = {notice:'#FFCA28', inefficient:'#FFA726', cleaning_soon:'#FFA726', maintenance_due:'#FFA726', cleaning_due:'#EF5350', warning:'#EF5350', fault:'#EF5350', learning:'#42A5F5'};
@@ -65,21 +66,20 @@ sections:
         else if (dstate !== 'ok' && diag) chips.push(chip('mdi:stethoscope', dcol, diag.attributes.summary || diag.state));
         if (on('binary_sensor.pellematic_hk1_l_pump')) chips.push(chip('mdi:pump', '#26C6DA', 'Heizkreispumpe läuft'));
         if (on('binary_sensor.pellematic_ww1_l_pump')) chips.push(chip('mdi:water-pump', '#42A5F5', 'Warmwasser lädt'));
-        if (on('switch.heizstab_pufferspeicher')) chips.push(chip('mdi:heating-coil', '#FFCA28', 'Heizstab aktiv (PV)'));
         return `
         <div style="display:flex;flex-direction:column;gap:14px;text-align:left">
           <div style="display:flex;align-items:center;gap:14px">
             <div style="width:56px;height:56px;border-radius:18px;background:${mix(col,18)};display:flex;align-items:center;justify-content:center;flex:0 0 auto">
-              <ha-icon icon="${err ? 'mdi:alert-octagon' : burning ? 'mdi:fire' : 'mdi:fire-off'}" style="--mdc-icon-size:32px;color:${col};${burning && !err ? 'animation:pe-flame 1.6s ease-in-out infinite;' : ''}"></ha-icon></div>
-            <div style="min-width:0"><div style="font-size:24px;font-weight:700;letter-spacing:-.4px;color:${burning || err ? col : 'var(--primary-text-color)'}">${title}</div>
-              <div style="font-size:13px;color:var(--secondary-text-color)">${stext('sensor.pellematic_pe1_l_statetext')}</div></div>
+              <ha-icon icon="${icon}" style="--mdc-icon-size:32px;color:${col};${burning && !err ? 'animation:pe-flame 1.6s ease-in-out infinite;' : ''}"></ha-icon></div>
+            <div style="min-width:0"><div style="font-size:24px;font-weight:700;letter-spacing:-.4px;color:${active || err ? col : 'var(--primary-text-color)'}">${title}</div>
+              <div style="font-size:13px;color:var(--secondary-text-color)">${sub}</div></div>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:10px">
-            ${tile('mdi:water-boiler', tcol(kt), fmt(kt), '°C', 'Kessel', ks > 10 ? `Soll ${fmt(ks,0)} °C` : 'keine Anforderung')}
-            ${tile('mdi:storage-tank', tcol(po), fmt(po), '°C', 'Puffer', `Mitte ${fmt(pm)} °C`)}
-            ${tile('mdi:radiator', tcol(vl), fmt(vl), '°C', 'Vorlauf', `Soll ${fmt(vs,0)} °C`)}
-            ${tile('mdi:shower-head', tcol(ww), fmt(ww), '°C', 'Warmwasser', `Soll ${fmt(wws,0)} °C`)}
-            ${tile('mdi:sun-thermometer-outline', '#42A5F5', fmt(at,0), '°C', 'Außen', 'Außenfühler')}
+            ${tt('mdi:water-boiler', 'sensor.pellematic_pe1_l_temp_act', 'Kessel', n('sensor.pellematic_pe1_l_temp_set') > 10 ? set('sensor.pellematic_pe1_l_temp_set') : 'keine Anforderung')}
+            ${tt('mdi:storage-tank', 'sensor.pellematic_pu1_l_tpo_act', 'Puffer', also('Mitte', 'sensor.pellematic_pu1_l_tpm_act'))}
+            ${tt('mdi:radiator', 'sensor.pellematic_hk1_l_flowtemp_act', 'Vorlauf', set('sensor.pellematic_hk1_l_flowtemp_set'))}
+            ${tt('mdi:shower-head', 'sensor.pellematic_ww1_l_ontemp_act', 'Warmwasser', set('number.pellematic_ww1_temp_max_set'))}
+            ${tt('mdi:sun-thermometer-outline', 'sensor.pellematic_system_l_ambient', 'Außen', 'Außenfühler', '#42A5F5', 0)}
           </div>
           ${chips.length ? `<div style="display:flex;flex-wrap:wrap;gap:8px">${chips.join('')}</div>` : ''}
         </div>`;
@@ -127,7 +127,6 @@ sections:
         const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
         const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
         const on = (e) => S(e) && S(e).state === 'on';
-        const ago = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; if (s < 3600) return `vor ${Math.max(1, Math.round(s/60))} min`; if (s < 86400) return `vor ${Math.round(s/3600)} h`; return `vor ${Math.round(s/86400)} T`; };
         const tcol = (t) => isNaN(t) ? '#9E9E9E' : t < 35 ? '#42A5F5' : t < 50 ? '#26C6DA' : t < 65 ? '#FFA726' : '#EF5350';
         const burning = n('sensor.pellematic_pe1_l_modulation') > 0 || n('sensor.pellematic_pe1_l_fluegas') > 0;
         const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
@@ -142,10 +141,11 @@ sections:
         const kt = n('sensor.pellematic_pe1_l_temp_act'), fr = n('sensor.pellematic_pe1_l_frt_temp_act');
         const mod = n('sensor.pellematic_pe1_l_modulation');
         return `<div style="text-align:left">${head('mdi:water-boiler', 'Kessel', burning ? '#FF7043' : tcol(kt), burning ? badge(`${fmt(mod,0)} %`, '#FF7043', false) : badge('aus', '#9E9E9E'))}
-          ${big(kt, 'Flammraum ' + fmt(fr,0) + ' °C')}
+          ${big(kt, isNaN(fr) ? stext('sensor.pellematic_pe1_l_statetext') : 'Flammraum ' + fmt(fr,0) + ' °C')}
           ${row('Saugzug', fmt(n('sensor.pellematic_pe1_l_fluegas'),0) + ' %')}
           ${row('Unterdruck', fmt(n('sensor.pellematic_pe1_l_lowpressure'),1) + ' EH')}
-          ${row('Ø Laufzeit', fmt(n('sensor.pellematic_pe1_l_avg_runtime'),0) + ' min')}</div>`;
+          ${row('Ø Laufzeit', fmt(n('sensor.pellematic_pe1_l_avg_runtime'),0) + ' min')}
+        </div>`;
         ]]]
     styles:
       card:
@@ -186,9 +186,7 @@ sections:
         const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
         const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
         const on = (e) => S(e) && S(e).state === 'on';
-        const ago = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; if (s < 3600) return `vor ${Math.max(1, Math.round(s/60))} min`; if (s < 86400) return `vor ${Math.round(s/3600)} h`; return `vor ${Math.round(s/86400)} T`; };
         const tcol = (t) => isNaN(t) ? '#9E9E9E' : t < 35 ? '#42A5F5' : t < 50 ? '#26C6DA' : t < 65 ? '#FFA726' : '#EF5350';
-        const burning = n('sensor.pellematic_pe1_l_modulation') > 0 || n('sensor.pellematic_pe1_l_fluegas') > 0;
         const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
 
         const head = (ic, t, c, badge) => `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
@@ -203,12 +201,12 @@ sections:
         const pump = n('sensor.pellematic_pu1_l_pump');
         const tank = `<div style="display:flex;gap:10px;align-items:center;margin-bottom:6px">
           <div style="width:30px;height:64px;border-radius:10px;background:linear-gradient(180deg, ${tcol(po)}, ${tcol(pm)} 60%, #42A5F5);opacity:.85;box-shadow:inset 0 0 0 1px var(--divider-color)"></div>
-          <div style="font-size:12px;line-height:1.7;color:var(--secondary-text-color)">oben <b style="font-size:16px;color:var(--primary-text-color)">${fmt(po)}°</b><br>mitte <b style="font-size:16px;color:var(--primary-text-color)">${fmt(pm)}°</b></div></div>`;
+          <div style="font-size:12px;line-height:1.7;color:var(--secondary-text-color)">oben <b style="font-size:16px;color:var(--primary-text-color)">${fmt(po)}°</b>${isNaN(pm) ? '' : `<br>mitte <b style="font-size:16px;color:var(--primary-text-color)">${fmt(pm)}°</b>`}</div></div>`;
         return `<div style="text-align:left">${head('mdi:storage-tank', 'Puffer', tcol(po), pump > 0 ? badge(`Pumpe ${fmt(pump,0)} %`, '#26C6DA', true) : '')}
           ${tank}
           ${row('Soll', fmt(so,0) + ' °C')}
           ${row('Status', stext('sensor.pellematic_pu1_l_statetext'))}
-          ${!S('switch.heizstab_pufferspeicher') ? '' : on('switch.heizstab_pufferspeicher') ? row('Heizstab', fmt(n('sensor.heizstab_pufferspeicher_power_calc'),0) + ' W') : row('Heizstab heute', fmt(n('sensor.heizstab_pufferspeicher_daily'),1) + ' kWh')}</div>`;
+        </div>`;
         ]]]
     styles:
       card:
@@ -249,9 +247,7 @@ sections:
         const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
         const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
         const on = (e) => S(e) && S(e).state === 'on';
-        const ago = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; if (s < 3600) return `vor ${Math.max(1, Math.round(s/60))} min`; if (s < 86400) return `vor ${Math.round(s/3600)} h`; return `vor ${Math.round(s/86400)} T`; };
         const tcol = (t) => isNaN(t) ? '#9E9E9E' : t < 35 ? '#42A5F5' : t < 50 ? '#26C6DA' : t < 65 ? '#FFA726' : '#EF5350';
-        const burning = n('sensor.pellematic_pe1_l_modulation') > 0 || n('sensor.pellematic_pe1_l_fluegas') > 0;
         const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
 
         const head = (ic, t, c, badge) => `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
@@ -264,11 +260,12 @@ sections:
         const vl = n('sensor.pellematic_hk1_l_flowtemp_act'), vs = n('sensor.pellematic_hk1_l_flowtemp_set');
         const pump = on('binary_sensor.pellematic_hk1_l_pump');
         const slope = S('sensor.pellematic_hk1_heating_curve_slope');
-        return `<div style="text-align:left">${head('mdi:radiator', 'Heizkreis', tcol(vl), pump ? badge('Pumpe', '#26C6DA', true) : badge('Pumpe aus', '#9E9E9E'))}
+        return `<div style="text-align:left">${head('mdi:radiator', 'Heizkreis', tcol(vl), !S('binary_sensor.pellematic_hk1_l_pump') ? '' : pump ? badge('Pumpe', '#26C6DA', true) : badge('Pumpe aus', '#9E9E9E'))}
           ${big(vl, 'Vorlauf · Soll ' + fmt(vs,0) + ' °C')}
           ${row('Status', stext('sensor.pellematic_hk1_l_statetext'))}
           ${row('Raum Soll', fmt(n('sensor.pellematic_hk1_l_roomtemp_set'),0) + ' °C')}
-          ${slope ? row('Heizkurve', 'Steigung ' + fmt(parseFloat(slope.state),1) + ' · ' + fmt(slope.attributes.flow_at_0,0) + '° bei 0°') : ''}</div>`;
+          ${slope && !isNaN(parseFloat(slope.state)) ? row('Heizkurve', 'Steigung ' + fmt(parseFloat(slope.state),1) + ' · ' + fmt(slope.attributes.flow_at_0,0) + '° bei 0°') : ''}
+        </div>`;
         ]]]
     styles:
       card:
@@ -309,9 +306,7 @@ sections:
         const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
         const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
         const on = (e) => S(e) && S(e).state === 'on';
-        const ago = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; if (s < 3600) return `vor ${Math.max(1, Math.round(s/60))} min`; if (s < 86400) return `vor ${Math.round(s/3600)} h`; return `vor ${Math.round(s/86400)} T`; };
         const tcol = (t) => isNaN(t) ? '#9E9E9E' : t < 35 ? '#42A5F5' : t < 50 ? '#26C6DA' : t < 65 ? '#FFA726' : '#EF5350';
-        const burning = n('sensor.pellematic_pe1_l_modulation') > 0 || n('sensor.pellematic_pe1_l_fluegas') > 0;
         const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
 
         const head = (ic, t, c, badge) => `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
@@ -324,9 +319,10 @@ sections:
         const ww = n('sensor.pellematic_ww1_l_ontemp_act'), wo = n('sensor.pellematic_ww1_l_offtemp_act');
         const pump = on('binary_sensor.pellematic_ww1_l_pump');
         return `<div style="text-align:left">${head('mdi:shower-head', 'Warmwasser', tcol(ww), pump ? badge('lädt', '#42A5F5', true) : '')}
-          ${big(ww, 'Ein-Fühler · Aus ' + fmt(wo) + ' °C')}
+          ${big(ww, isNaN(wo) ? 'Ein-Fühler' : 'Ein-Fühler · Aus ' + fmt(wo) + ' °C')}
           ${row('Soll / Min', fmt(n('number.pellematic_ww1_temp_max_set'),0) + ' / ' + fmt(n('number.pellematic_ww1_temp_min_set'),0) + ' °C')}
-          ${row('Status', stext('sensor.pellematic_ww1_l_statetext'))}</div>`;
+          ${row('Status', stext('sensor.pellematic_ww1_l_statetext'))}
+        </div>`;
         ]]]
     styles:
       card:
@@ -374,9 +370,7 @@ sections:
         const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
         const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
         const on = (e) => S(e) && S(e).state === 'on';
-        const ago = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; if (s < 3600) return `vor ${Math.max(1, Math.round(s/60))} min`; if (s < 86400) return `vor ${Math.round(s/3600)} h`; return `vor ${Math.round(s/86400)} T`; };
         const tcol = (t) => isNaN(t) ? '#9E9E9E' : t < 35 ? '#42A5F5' : t < 50 ? '#26C6DA' : t < 65 ? '#FFA726' : '#EF5350';
-        const burning = n('sensor.pellematic_pe1_l_modulation') > 0 || n('sensor.pellematic_pe1_l_fluegas') > 0;
         const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
 
         const c = S('sensor.pellematic_hk1_heating_curve_slope');
@@ -453,17 +447,17 @@ sections:
         const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
         const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
         const on = (e) => S(e) && S(e).state === 'on';
-        const ago = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; if (s < 3600) return `vor ${Math.max(1, Math.round(s/60))} min`; if (s < 86400) return `vor ${Math.round(s/3600)} h`; return `vor ${Math.round(s/86400)} T`; };
         const tcol = (t) => isNaN(t) ? '#9E9E9E' : t < 35 ? '#42A5F5' : t < 50 ? '#26C6DA' : t < 65 ? '#FFA726' : '#EF5350';
-        const burning = n('sensor.pellematic_pe1_l_modulation') > 0 || n('sensor.pellematic_pe1_l_fluegas') > 0;
         const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
 
-        const E = {vl: 'sensor.pellematic_hk1_l_flowtemp_act', vs: 'sensor.pellematic_hk1_l_flowtemp_set', po: 'sensor.pellematic_pu1_l_tpo_act', pm: 'sensor.pellematic_pu1_l_tpm_act', out: 'sensor.pellematic_system_l_ambient', rs: 'sensor.pellematic_hk1_l_roomtemp_set', st: 'sensor.pellematic_hk1_l_state', sur: 'sensor.pellematic_hk1_flow_surplus', ty: 'sensor.pellematic_hk1_circuit_type', diag: 'sensor.pellematic_diagnosis'};
+        const SRC = 'sensor.pellematic_pu1_l_tpo_act', srcName = 'Puffer oben', srcOver = 'Puffer über Soll';
+        const E = {vl: 'sensor.pellematic_hk1_l_flowtemp_act', vs: 'sensor.pellematic_hk1_l_flowtemp_set', po: SRC, pm: 'sensor.pellematic_pu1_l_tpm_act', out: 'sensor.pellematic_system_l_ambient', rs: 'sensor.pellematic_hk1_l_roomtemp_set', st: 'sensor.pellematic_hk1_l_state', sur: 'sensor.pellematic_hk1_flow_surplus', ty: 'sensor.pellematic_hk1_circuit_type', diag: 'sensor.pellematic_diagnosis'};
         const vl = n(E.vl), vs = n(E.vs), po = n(E.po), pm = n(E.pm), out = n(E.out), rs = n(E.rs);
         const sur = S(E.sur), ty = S(E.ty), hk = S(E.st), dg = S(E.diag);
         const d = vl - vs, res = po - vs;
-        const c = isNaN(d) ? '#9E9E9E' : d < -5 ? '#EF5350' : d < -2 ? '#FFA726' : d > 8 ? '#FFCA28' : '#66BB6A';
-        const verdict = isNaN(d) ? '–' : d < -5 ? 'Vorlauf deutlich unter Soll' : d < -2 ? 'Vorlauf etwas unter Soll' : d > 8 ? 'Vorlauf deutlich über Soll' : 'Vorlauf trifft Soll';
+        const idle = !isNaN(vs) && vs <= 10;  // Sollwert auf Frostschutz, der Kreis heizt nicht
+        const c = idle || isNaN(d) ? '#9E9E9E' : d < -5 ? '#EF5350' : d < -2 ? '#FFA726' : d > 8 ? '#FFCA28' : '#66BB6A';
+        const verdict = idle ? 'Heizkreis fordert keine Wärme an' : isNaN(d) ? '–' : d < -5 ? 'Vorlauf deutlich unter Soll' : d < -2 ? 'Vorlauf etwas unter Soll' : d > 8 ? 'Vorlauf deutlich über Soll' : 'Vorlauf trifft Soll';
         const mixed = ty && ty.state === 'mixed';
         const vals = [vl, vs, po].filter(v => !isNaN(v));
         const lo = vals.length ? Math.floor((Math.min(...vals) - 8) / 5) * 5 : 20, hi = vals.length ? Math.ceil((Math.max(...vals) + 8) / 5) * 5 : 80;
@@ -475,7 +469,8 @@ sections:
           <div style="font-size:15px;font-weight:700">${v}</div><div style="font-size:10px;color:var(--secondary-text-color)">${sub}</div></div>`;
         const flags = (hk && hk.attributes.flags_text) || [];
         const low = ((dg && dg.attributes.findings) || []).find(f => f.code === 'flow_temperature_low' && /^hk/.test(f.component || ''));
-        const note = low ? low.message
+        const note = idle ? 'Der Sollwert liegt beim Frostschutz, der Vergleich mit dem Vorlauf sagt gerade nichts aus.'
+          : low ? low.message
           : !isNaN(res) && res < 0 && d < -2 ? `Die Quelle liegt ${fmt(-res,1)} K unter dem Soll – mehr als sie hat, kann der Vorlauf nicht erreichen.`
           : d < -2 ? 'Die Quelle ist heiß genug, der Vorlauf bleibt trotzdem zurück – hält das an, geht Wärme auf dem Weg verloren (Mischer, Pumpe, Luft, Vorlauffühler).'
           : mixed ? 'Der Mischer regelt den Vorlauf aus der Quelle auf sein Soll herunter.'
@@ -483,15 +478,15 @@ sections:
         return `<div style="text-align:left">
           <div style="display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600"><ha-icon icon="mdi:pipe" style="--mdc-icon-size:18px;color:${c}"></ha-icon>Vorlauf-Check
             <span style="margin-left:auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">${flags.map(f => `<span style="font-size:10px;font-weight:600;padding:2px 7px;border-radius:9px;background:${mix('#26C6DA',16)};color:#26C6DA">${f}</span>`).join('')}</span></div>
-          <div style="font-size:18px;font-weight:700;color:${c};margin:4px 0 10px">${verdict} <span style="font-size:13px;font-weight:600">(${d > 0 ? '+' : ''}${fmt(d,1)} K)</span></div>
+          <div style="font-size:18px;font-weight:700;color:${c};margin:4px 0 10px">${verdict}${idle || isNaN(d) ? '' : ` <span style="font-size:13px;font-weight:600">(${d > 0 ? '+' : ''}${fmt(d,1)} K)</span>`}</div>
           <div style="position:relative;height:8px;border-radius:4px;background:var(--divider-color);margin:0 7px">
             ${isNaN(vs) ? '' : `<span style="position:absolute;top:-5px;bottom:-5px;left:${pos(vs)}%;width:3px;margin-left:-1px;border-radius:2px;background:#FF7043"></span>`}
             ${dot(po, '#FFA726')}${dot(vl, '#26C6DA', true)}
           </div>
-          <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--secondary-text-color);margin:5px 7px 0"><span>${lo}°</span><span>${(lo + hi) / 2}°</span><span>${hi}°</span></div>
-          <div style="display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;margin-top:6px">${key('#FF7043', 'Soll', vs)}${key('#26C6DA', 'Ist', vl, true)}${key('#FFA726', 'Puffer oben', po)}</div>
+          <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--secondary-text-color);margin:5px 7px 0"><span>${lo}°</span><span>${fmt((lo + hi) / 2, (lo + hi) % 2 ? 1 : 0)}°</span><span>${hi}°</span></div>
+          <div style="display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;margin-top:6px">${key('#FF7043', 'Soll', vs)}${key('#26C6DA', 'Ist', vl, true)}${srcName ? key('#FFA726', srcName, po) : ''}</div>
           <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px">
-            ${tile('Reserve Quelle', isNaN(res) ? '–' : (res > 0 ? '+' : '') + fmt(res,1) + ' K', 'Puffer über Soll', res < 0 ? '#EF5350' : res < 2 ? '#FFA726' : null)}
+            ${!srcName ? '' : tile('Reserve Quelle', isNaN(res) ? '–' : (res > 0 ? '+' : '') + fmt(res,1) + ' K', srcOver, res < 0 ? '#EF5350' : res < 2 ? '#FFA726' : null)}
             ${tile('Überschuss Ø', sur && !isNaN(parseFloat(sur.state)) ? fmt(parseFloat(sur.state),1) + ' K' : '–', 'Vorlauf über Soll')}
             ${tile('Kreis', ty ? (mixed ? 'gemischt' : ty.state === 'unmixed' ? 'ungemischt' : '–') : '–', ty && ty.attributes.source === 'learned' ? 'gelernt' : 'laut Regler')}
             ${tile('Puffer Mitte', fmt(pm,1) + '°', 'unter oben ' + fmt(po - pm,1) + ' K')}
@@ -607,35 +602,34 @@ sections:
         const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
         const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
         const on = (e) => S(e) && S(e).state === 'on';
-        const ago = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; if (s < 3600) return `vor ${Math.max(1, Math.round(s/60))} min`; if (s < 86400) return `vor ${Math.round(s/3600)} h`; return `vor ${Math.round(s/86400)} T`; };
         const tcol = (t) => isNaN(t) ? '#9E9E9E' : t < 35 ? '#42A5F5' : t < 50 ? '#26C6DA' : t < 65 ? '#FFA726' : '#EF5350';
-        const burning = n('sensor.pellematic_pe1_l_modulation') > 0 || n('sensor.pellematic_pe1_l_fluegas') > 0;
         const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
 
-        const lvl = n('sensor.pellematic_pe1_l_storage_fill'), max = n('sensor.pellematic_pe1_l_storage_max') || 5000;
+        const lvl = n('sensor.pellematic_pe1_l_storage_fill'), max = n('sensor.pellematic_pe1_l_storage_max');
         const warn = n('sensor.pellematic_pe1_l_storage_min'), hop = n('sensor.pellematic_pe1_l_storage_popper');
         const today = n('sensor.pellematic_pe1_storage_fill_today'), yest = n('sensor.pellematic_pe1_storage_fill_yesterday');
-        const cost = n('sensor.pellet_usage_in_kg_statistic_cost');
-        const pct = Math.max(0, Math.min(100, lvl / max * 100));
+        const price = null;  // Pelletpreis je kg, null = keine Kosten anzeigen
+        const cost = price === null ? NaN : today * price;
+        const pct = max > 0 ? Math.max(0, Math.min(100, lvl / max * 100)) : NaN;
         const c = lvl <= warn ? '#EF5350' : lvl <= warn * 2 ? '#FFA726' : '#8D6E63';
         const rate = yest > 0 ? yest : today;
         const days = rate > 0 ? Math.floor((lvl - (warn || 0)) / rate) : NaN;
-        const warnPct = warn / max * 100;
+        const warnPct = max > 0 ? warn / max * 100 : NaN;
         return `
         <div style="text-align:left">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><div style="width:32px;height:32px;border-radius:50%;background:${mix(c,18)};display:flex;align-items:center;justify-content:center"><ha-icon icon="mdi:silo" style="--mdc-icon-size:18px;color:${c}"></ha-icon></div><div style="font-size:15px;font-weight:600">Pelletlager</div></div>
         <div style="display:flex;gap:16px;align-items:stretch">
           <div style="position:relative;width:54px;flex:0 0 54px;height:122px;border-radius:12px 12px 16px 16px;background:var(--secondary-background-color);overflow:hidden;box-shadow:inset 0 0 0 1px var(--divider-color)">
-            <div style="position:absolute;left:0;right:0;bottom:0;height:${pct}%;background:linear-gradient(180deg, ${mix(c,85)}, ${c});transition:height .6s"></div>
-            <div style="position:absolute;left:0;right:0;bottom:${warnPct}%;border-top:2px dashed #EF5350;opacity:.8"></div>
-            <div style="position:absolute;left:0;right:0;top:6px;text-align:center;font-size:12px;font-weight:700;color:var(--primary-text-color)">${fmt(pct,0)}%</div>
+            <div style="position:absolute;left:0;right:0;bottom:0;height:${isNaN(pct) ? 0 : pct}%;background:linear-gradient(180deg, ${mix(c,85)}, ${c});transition:height .6s"></div>
+            ${isNaN(warnPct) ? '' : `<div style="position:absolute;left:0;right:0;bottom:${warnPct}%;border-top:2px dashed #EF5350;opacity:.8"></div>`}
+            <div style="position:absolute;left:0;right:0;top:6px;text-align:center;font-size:12px;font-weight:700;color:var(--primary-text-color)">${isNaN(pct) ? '' : fmt(pct,0) + '%'}</div>
           </div>
           <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
             <div style="font-size:28px;font-weight:700;letter-spacing:-.6px">${fmt(lvl,0)}<span style="font-size:14px;opacity:.55;margin-left:3px">kg</span>
-              <span style="font-size:13px;font-weight:500;color:var(--secondary-text-color)"> von ${fmt(max,0)} kg</span></div>
+              ${isNaN(max) ? '' : `<span style="font-size:13px;font-weight:500;color:var(--secondary-text-color)"> von ${fmt(max,0)} kg</span>`}</div>
             <div style="font-size:13px;color:${c};font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${isNaN(days) ? '&nbsp;' : `reicht ca. ${days} Tage bis zur Warnung`}</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin-top:4px;font-size:12px;color:var(--secondary-text-color)">
-              <div>Heute<br><b style="font-size:15px;color:var(--primary-text-color)">${fmt(today,0)} kg</b>${isNaN(cost) ? '' : ` · ${fmt(cost,2)} €`}</div>
+              <div>Heute<br><b style="font-size:15px;color:var(--primary-text-color)">${fmt(today,0)} kg</b>${isNaN(cost) ? '' : ` · ${fmt(cost,2)} ${hass.config.currency || '€'}`}</div>
               <div>Gestern<br><b style="font-size:15px;color:var(--primary-text-color)">${fmt(yest,0)} kg</b></div>
               <div>Zwischenbehälter<br><b style="font-size:15px;color:var(--primary-text-color)">${fmt(hop,0)} kg</b></div>
               <div>Warnung bei<br><b style="font-size:15px;color:var(--primary-text-color)">${fmt(warn,0)} kg</b></div>
@@ -683,9 +677,7 @@ sections:
         const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
         const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
         const on = (e) => S(e) && S(e).state === 'on';
-        const ago = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; if (s < 3600) return `vor ${Math.max(1, Math.round(s/60))} min`; if (s < 86400) return `vor ${Math.round(s/3600)} h`; return `vor ${Math.round(s/86400)} T`; };
         const tcol = (t) => isNaN(t) ? '#9E9E9E' : t < 35 ? '#42A5F5' : t < 50 ? '#26C6DA' : t < 65 ? '#FFA726' : '#EF5350';
-        const burning = n('sensor.pellematic_pe1_l_modulation') > 0 || n('sensor.pellematic_pe1_l_fluegas') > 0;
         const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
 
         const ash = S('sensor.pellematic_pe1_ash_fill'); const aa = ash ? ash.attributes : {};
@@ -696,16 +688,16 @@ sections:
         const c = lvl >= warn ? '#EF5350' : lvl >= max * 0.7 ? '#FFA726' : '#90A4AE';
         const rate = aa.per_day != null && aa.per_day > 0 ? aa.per_day : NaN;
         const days = isNaN(rate) || isNaN(lvl) ? NaN : Math.max(0, Math.floor((warn - lvl) / rate));
-        const day = (iso) => iso ? iso.split('-').reverse().join('.') : '–';
+        const day = (iso) => iso ? new Date(iso + 'T12:00').toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '–';
         const hint = isNaN(lvl) ? 'noch kein Tagesprotokoll' : lvl >= warn ? 'Aschebox leeren' : isNaN(days) ? 'Zuwachs wird noch ermittelt' : `leeren in ca. ${days} Tagen`;
         return `
         <div style="text-align:left">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><div style="width:32px;height:32px;border-radius:50%;background:${mix(c,18)};display:flex;align-items:center;justify-content:center"><ha-icon icon="mdi:delete-variant" style="--mdc-icon-size:18px;color:${c}"></ha-icon></div><div style="font-size:15px;font-weight:600">Aschebox</div></div>
         <div style="display:flex;gap:16px;align-items:stretch">
           <div style="position:relative;width:54px;flex:0 0 54px;height:122px;border-radius:12px 12px 16px 16px;background:var(--secondary-background-color);overflow:hidden;box-shadow:inset 0 0 0 1px var(--divider-color)">
-            <div style="position:absolute;left:0;right:0;bottom:0;height:${pct}%;background:linear-gradient(180deg, ${mix(c,85)}, ${c});transition:height .6s"></div>
+            <div style="position:absolute;left:0;right:0;bottom:0;height:${isNaN(pct) ? 0 : pct}%;background:linear-gradient(180deg, ${mix(c,85)}, ${c});transition:height .6s"></div>
             <div style="position:absolute;left:0;right:0;bottom:85%;border-top:2px dashed #EF5350;opacity:.8"></div>
-            <div style="position:absolute;left:0;right:0;top:6px;text-align:center;font-size:12px;font-weight:700;color:var(--primary-text-color)">${fmt(pct,0)}%</div>
+            <div style="position:absolute;left:0;right:0;top:6px;text-align:center;font-size:12px;font-weight:700;color:var(--primary-text-color)">${isNaN(pct) ? '' : fmt(pct,0) + '%'}</div>
           </div>
           <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
             <div style="font-size:28px;font-weight:700;letter-spacing:-.6px">${fmt(lvl,1)}<span style="font-size:14px;opacity:.55;margin-left:3px">kg</span>
@@ -766,9 +758,7 @@ sections:
         const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
         const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
         const on = (e) => S(e) && S(e).state === 'on';
-        const ago = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; if (s < 3600) return `vor ${Math.max(1, Math.round(s/60))} min`; if (s < 86400) return `vor ${Math.round(s/3600)} h`; return `vor ${Math.round(s/86400)} T`; };
         const tcol = (t) => isNaN(t) ? '#9E9E9E' : t < 35 ? '#42A5F5' : t < 50 ? '#26C6DA' : t < 65 ? '#FFA726' : '#EF5350';
-        const burning = n('sensor.pellematic_pe1_l_modulation') > 0 || n('sensor.pellematic_pe1_l_fluegas') > 0;
         const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
 
         const d = S('sensor.pellematic_diagnosis'); const st = d ? d.state : 'unknown';
@@ -785,7 +775,7 @@ sections:
         const fgCol = fgv > 115 ? '#EF5350' : fgv > 108 ? '#FFA726' : null;
         const suc = S('sensor.pellematic_pe1_suctions_yesterday'), igm = S('sensor.pellematic_pe1_igniter_minutes_yesterday');
         const has = (s) => s && !isNaN(parseFloat(s.state));
-        const day = (iso) => iso ? iso.split('-').reverse().slice(0, 2).join('.') + '.' : '';
+        const day = (iso) => iso ? new Date(iso + 'T12:00').toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) : '';
         const sa = suc ? suc.attributes : {}, ga = igm ? igm.attributes : {};
         const logTiles = (has(suc) ? kpi('mdi:vacuum-outline', 'Saugen gestern', fmt(parseFloat(suc.state),0) + ' ×', (sa.times || []).length ? `${sa.times.join(', ')} · längster ${fmt(sa.longest_minutes,0)} min` : 'kein Sauglauf', parseFloat(suc.state) === 0 ? '#FFA726' : null) : '')
           + (has(igm) ? kpi('mdi:fire-alert', 'Zünder gestern', fmt(parseFloat(igm.state),0) + ' min', ga.ignitions != null ? `${ga.ignitions} Zündungen · Ø ${fmt(ga.average_minutes,1)} min${ga.failed ? ' · ' + ga.failed + ' fehlgeschlagen' : ''}` : '', ga.failed ? '#EF5350' : null) : '');
@@ -841,9 +831,7 @@ sections:
         const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
         const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
         const on = (e) => S(e) && S(e).state === 'on';
-        const ago = (iso) => { const s = (Date.now() - new Date(iso).getTime()) / 1000; if (s < 3600) return `vor ${Math.max(1, Math.round(s/60))} min`; if (s < 86400) return `vor ${Math.round(s/3600)} h`; return `vor ${Math.round(s/86400)} T`; };
         const tcol = (t) => isNaN(t) ? '#9E9E9E' : t < 35 ? '#42A5F5' : t < 50 ? '#26C6DA' : t < 65 ? '#FFA726' : '#EF5350';
-        const burning = n('sensor.pellematic_pe1_l_modulation') > 0 || n('sensor.pellematic_pe1_l_fluegas') > 0;
         const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
 
         const m = S('sensor.pellematic_last_message'); const h = (m && m.attributes.history) || [];
@@ -1173,4 +1161,3 @@ sections:
         entity_id: button.pellematic_pe1_maintenance_done
       confirmation:
         text: Wartung bzw. Reinigung wirklich als erledigt markieren? Der Wartungszähler startet dann neu und der Saugzug-Normalwert wird neu gelernt.
-

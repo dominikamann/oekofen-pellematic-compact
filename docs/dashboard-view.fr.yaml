@@ -1,0 +1,1163 @@
+title: Chauffage
+path: oekofen
+icon: mdi:fire
+type: sections
+max_columns: 3
+dense_section_placement: true
+theme: Backend-selected
+sections:
+- type: grid
+  column_span: 3
+  cards:
+  - type: custom:button-card
+    show_name: false
+    show_icon: false
+    show_state: false
+    tap_action:
+      action: none
+    hold_action:
+      action: none
+    triggers_update: all
+    extra_styles: |2
+
+        ha-icon { flex: 0 0 auto !important; width: auto !important; height: auto !important; display: inline-flex !important; margin: 0 !important; }
+        #container [id] div, #container [id] span { white-space: normal; }
+        @keyframes pe-flame { 0%,100% { transform: scale(1) translateY(0); filter: drop-shadow(0 0 4px #FF7043) } 50% { transform: scale(1.08) translateY(-1px); filter: drop-shadow(0 0 10px #FFA726) } }
+        @keyframes pe-spin { from { transform: rotate(0) } to { transform: rotate(360deg) } }
+        @keyframes pe-flow { from { background-position: 0 0 } to { background-position: 40px 0 } }
+    custom_fields:
+      body: |-
+        [[[
+        const S = (e) => states[e];
+        const n = (e) => { const s = S(e); return s ? parseFloat(s.state) : NaN; };
+        const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
+        const on = (e) => S(e) && S(e).state === 'on';
+        const tcol = (t) => isNaN(t) ? '#9E9E9E' : t < 35 ? '#42A5F5' : t < 50 ? '#26C6DA' : t < 65 ? '#FFA726' : '#EF5350';
+        const burning = n('sensor.pellematic_pe1_l_modulation') > 0 || n('sensor.pellematic_pe1_l_fluegas') > 0;
+        const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
+
+        const diag = S('sensor.pellematic_diagnosis');
+        const dstate = diag ? diag.state : 'unknown';
+        const dcol = {ok:'#66BB6A', learning:'#42A5F5', notice:'#FFCA28', inefficient:'#FFA726', cleaning_soon:'#FFA726', maintenance_due:'#FFA726', cleaning_due:'#EF5350', warning:'#EF5350', fault:'#EF5350'}[dstate] || '#9E9E9E';
+        const err = n('sensor.pellematic_system_l_errors') > 0 || on('binary_sensor.pellematic_pe1_l_not') || on('binary_sensor.pellematic_pe1_l_stb');
+        const mod = n('sensor.pellematic_pe1_l_modulation');
+        const hp = n(null) > 0;
+        const active = burning || hp;
+        const col = err ? '#EF5350' : active ? '#FF7043' : '#78909C';
+        const title = err ? 'Défaut' : burning ? `Brûleur en marche · ${fmt(mod,0)} %` : 'Brûleur arrêté';
+        const icon = err ? 'mdi:alert-octagon' : burning ? 'mdi:fire' : hp ? 'mdi:heat-pump' : 'mdi:fire-off';
+        const sub = stext('sensor.pellematic_pe1_l_statetext');
+        const tile = (ic, c, big, unit, label, small) => `
+          <div style="flex:1 1 120px;min-width:110px;padding:10px 12px;border-radius:14px;background:${mix(c,12)}">
+            <div style="display:flex;justify-content:flex-start;align-items:center;gap:6px;color:${c};font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.4px"><ha-icon icon="${ic}" style="--mdc-icon-size:15px"></ha-icon>${label}</div>
+            <div style="margin-top:4px;font-size:22px;font-weight:650;letter-spacing:-.4px;color:var(--primary-text-color)">${big}<span style="font-size:13px;opacity:.55;margin-left:2px">${unit}</span></div>
+            <div style="font-size:12px;color:var(--secondary-text-color)">${small}</div>
+          </div>`;
+        const tt = (ic, e, label, small, c, d = 1) => { const v = n(e); return tile(ic, c || tcol(v), fmt(v, d), '°C', label, small); };
+        const set = (e) => isNaN(n(e)) ? '' : `Consigne ${fmt(n(e),0)} °C`;
+        const also = (label, e) => isNaN(n(e)) ? '' : `${label} ${fmt(n(e))} °C`;
+        const chip = (ic, c, t) => `<span style="display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:16px;font-size:13px;font-weight:500;background:${mix(c,16)};color:${c}"><ha-icon icon="${ic}" style="--mdc-icon-size:15px"></ha-icon>${t}</span>`;
+        const chips = [];
+        const SC = {notice:'#FFCA28', inefficient:'#FFA726', cleaning_soon:'#FFA726', maintenance_due:'#FFA726', cleaning_due:'#EF5350', warning:'#EF5350', fault:'#EF5350', learning:'#42A5F5'};
+        const IC = {ignition_slow:'mdi:fire-alert', outside_sensor_sun:'mdi:weather-sunny-alert', flow_temperature_low:'mdi:thermometer-chevron-down', flue_gas:'mdi:fan-alert'};
+        const fnd = (diag && diag.attributes.findings) || [];
+        if (fnd.length) fnd.forEach(f => chips.push(chip(IC[f.code] || (f.code && f.code.includes('clean') ? 'mdi:broom' : 'mdi:stethoscope'), SC[f.status] || dcol, f.message)));
+        else if (dstate !== 'ok' && diag) chips.push(chip('mdi:stethoscope', dcol, diag.attributes.summary || diag.state));
+        if (on('binary_sensor.pellematic_hk1_l_pump')) chips.push(chip('mdi:pump', '#26C6DA', 'Pompe circuit en marche'));
+        if (on('binary_sensor.pellematic_ww1_l_pump')) chips.push(chip('mdi:water-pump', '#42A5F5', 'ECS en charge'));
+        return `
+        <div style="display:flex;flex-direction:column;gap:14px;text-align:left">
+          <div style="display:flex;align-items:center;gap:14px">
+            <div style="width:56px;height:56px;border-radius:18px;background:${mix(col,18)};display:flex;align-items:center;justify-content:center;flex:0 0 auto">
+              <ha-icon icon="${icon}" style="--mdc-icon-size:32px;color:${col};${burning && !err ? 'animation:pe-flame 1.6s ease-in-out infinite;' : ''}"></ha-icon></div>
+            <div style="min-width:0"><div style="font-size:24px;font-weight:700;letter-spacing:-.4px;color:${active || err ? col : 'var(--primary-text-color)'}">${title}</div>
+              <div style="font-size:13px;color:var(--secondary-text-color)">${sub}</div></div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px">
+            ${tt('mdi:water-boiler', 'sensor.pellematic_pe1_l_temp_act', 'Chaudière', n('sensor.pellematic_pe1_l_temp_set') > 10 ? set('sensor.pellematic_pe1_l_temp_set') : 'pas de demande')}
+            ${tt('mdi:storage-tank', 'sensor.pellematic_pu1_l_tpo_act', 'Ballon tampon', also('Milieu', 'sensor.pellematic_pu1_l_tpm_act'))}
+            ${tt('mdi:radiator', 'sensor.pellematic_hk1_l_flowtemp_act', 'Départ', set('sensor.pellematic_hk1_l_flowtemp_set'))}
+            ${tt('mdi:shower-head', 'sensor.pellematic_ww1_l_ontemp_act', 'ECS', set('number.pellematic_ww1_temp_max_set'))}
+            ${tt('mdi:sun-thermometer-outline', 'sensor.pellematic_system_l_ambient', 'Extérieur', 'Sonde extérieure', '#42A5F5', 0)}
+          </div>
+          ${chips.length ? `<div style="display:flex;flex-wrap:wrap;gap:8px">${chips.join('')}</div>` : ''}
+        </div>`;
+        ]]]
+    styles:
+      card:
+      - padding: 18px
+      - height: 100%
+      grid:
+      - grid-template-areas: '"body"'
+      custom_fields:
+        body:
+        - justify-self: stretch
+        - align-self: start
+    grid_options:
+      columns: full
+- type: grid
+  column_span: 2
+  cards:
+  - type: heading
+    heading: Installation
+    icon: mdi:hvac
+    heading_style: title
+  - type: custom:button-card
+    show_name: false
+    show_icon: false
+    show_state: false
+    tap_action:
+      action: none
+    hold_action:
+      action: none
+    triggers_update: all
+    extra_styles: |2
+
+        ha-icon { flex: 0 0 auto !important; width: auto !important; height: auto !important; display: inline-flex !important; margin: 0 !important; }
+        #container [id] div, #container [id] span { white-space: normal; }
+        @keyframes pe-flame { 0%,100% { transform: scale(1) translateY(0); filter: drop-shadow(0 0 4px #FF7043) } 50% { transform: scale(1.08) translateY(-1px); filter: drop-shadow(0 0 10px #FFA726) } }
+        @keyframes pe-spin { from { transform: rotate(0) } to { transform: rotate(360deg) } }
+        @keyframes pe-flow { from { background-position: 0 0 } to { background-position: 40px 0 } }
+    custom_fields:
+      body: |-
+        [[[
+        const S = (e) => states[e];
+        const n = (e) => { const s = S(e); return s ? parseFloat(s.state) : NaN; };
+        const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
+        const on = (e) => S(e) && S(e).state === 'on';
+        const tcol = (t) => isNaN(t) ? '#9E9E9E' : t < 35 ? '#42A5F5' : t < 50 ? '#26C6DA' : t < 65 ? '#FFA726' : '#EF5350';
+        const burning = n('sensor.pellematic_pe1_l_modulation') > 0 || n('sensor.pellematic_pe1_l_fluegas') > 0;
+        const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
+
+        const head = (ic, t, c, badge) => `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+          <div style="width:32px;height:32px;border-radius:50%;background:${mix(c,18)};display:flex;align-items:center;justify-content:center"><ha-icon icon="${ic}" style="--mdc-icon-size:18px;color:${c}"></ha-icon></div>
+          <div style="font-size:15px;font-weight:600;margin-right:auto">${t}</div>${badge || ''}</div>`;
+        const big = (v, sub) => `<div style="font-size:26px;font-weight:700;letter-spacing:-.6px;line-height:1.1">${fmt(v)}<span style="font-size:13px;opacity:.55;margin-left:2px">°C</span></div><div style="font-size:12px;color:var(--secondary-text-color);margin-bottom:6px">${sub}</div>`;
+        const badge = (txt, c, spin) => `<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:12px;font-size:11px;font-weight:600;background:${mix(c,16)};color:${c}">${spin ? `<ha-icon icon="mdi:fan" style="--mdc-icon-size:12px;animation:pe-spin 1.2s linear infinite"></ha-icon>` : ''}${txt}</span>`;
+        const row = (k, v) => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:2px 0;border-top:1px solid var(--divider-color)"><span style="color:var(--secondary-text-color)">${k}</span><span style="font-weight:600">${v}</span></div>`;
+
+        const kt = n('sensor.pellematic_pe1_l_temp_act'), fr = n('sensor.pellematic_pe1_l_frt_temp_act');
+        const mod = n('sensor.pellematic_pe1_l_modulation');
+        return `<div style="text-align:left">${head('mdi:water-boiler', 'Chaudière', burning ? '#FF7043' : tcol(kt), burning ? badge(`${fmt(mod,0)} %`, '#FF7043', false) : badge('arrêt', '#9E9E9E'))}
+          ${big(kt, isNaN(fr) ? stext('sensor.pellematic_pe1_l_statetext') : 'Chambre de combustion ' + fmt(fr,0) + ' °C')}
+          ${row('Ventilateur d’extraction', fmt(n('sensor.pellematic_pe1_l_fluegas'),0) + ' %')}
+          ${row('Dépression', fmt(n('sensor.pellematic_pe1_l_lowpressure'),1) + ' EH')}
+          ${row('Durée moy.', fmt(n('sensor.pellematic_pe1_l_avg_runtime'),0) + ' min')}
+        </div>`;
+        ]]]
+    styles:
+      card:
+      - padding: 14px
+      - height: 100%
+      - min-height: 214px
+      - box-sizing: border-box
+      - align-items: flex-start
+      grid:
+      - grid-template-areas: '"body"'
+      custom_fields:
+        body:
+        - justify-self: stretch
+        - align-self: start
+    grid_options:
+      columns: 12
+  - type: custom:button-card
+    show_name: false
+    show_icon: false
+    show_state: false
+    tap_action:
+      action: none
+    hold_action:
+      action: none
+    triggers_update: all
+    extra_styles: |2
+
+        ha-icon { flex: 0 0 auto !important; width: auto !important; height: auto !important; display: inline-flex !important; margin: 0 !important; }
+        #container [id] div, #container [id] span { white-space: normal; }
+        @keyframes pe-flame { 0%,100% { transform: scale(1) translateY(0); filter: drop-shadow(0 0 4px #FF7043) } 50% { transform: scale(1.08) translateY(-1px); filter: drop-shadow(0 0 10px #FFA726) } }
+        @keyframes pe-spin { from { transform: rotate(0) } to { transform: rotate(360deg) } }
+        @keyframes pe-flow { from { background-position: 0 0 } to { background-position: 40px 0 } }
+    custom_fields:
+      body: |-
+        [[[
+        const S = (e) => states[e];
+        const n = (e) => { const s = S(e); return s ? parseFloat(s.state) : NaN; };
+        const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
+        const on = (e) => S(e) && S(e).state === 'on';
+        const tcol = (t) => isNaN(t) ? '#9E9E9E' : t < 35 ? '#42A5F5' : t < 50 ? '#26C6DA' : t < 65 ? '#FFA726' : '#EF5350';
+        const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
+
+        const head = (ic, t, c, badge) => `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+          <div style="width:32px;height:32px;border-radius:50%;background:${mix(c,18)};display:flex;align-items:center;justify-content:center"><ha-icon icon="${ic}" style="--mdc-icon-size:18px;color:${c}"></ha-icon></div>
+          <div style="font-size:15px;font-weight:600;margin-right:auto">${t}</div>${badge || ''}</div>`;
+        const big = (v, sub) => `<div style="font-size:26px;font-weight:700;letter-spacing:-.6px;line-height:1.1">${fmt(v)}<span style="font-size:13px;opacity:.55;margin-left:2px">°C</span></div><div style="font-size:12px;color:var(--secondary-text-color);margin-bottom:6px">${sub}</div>`;
+        const badge = (txt, c, spin) => `<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:12px;font-size:11px;font-weight:600;background:${mix(c,16)};color:${c}">${spin ? `<ha-icon icon="mdi:fan" style="--mdc-icon-size:12px;animation:pe-spin 1.2s linear infinite"></ha-icon>` : ''}${txt}</span>`;
+        const row = (k, v) => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:2px 0;border-top:1px solid var(--divider-color)"><span style="color:var(--secondary-text-color)">${k}</span><span style="font-weight:600">${v}</span></div>`;
+
+        const po = n('sensor.pellematic_pu1_l_tpo_act'), pm = n('sensor.pellematic_pu1_l_tpm_act');
+        const so = n('sensor.pellematic_pu1_l_tpo_set');
+        const pump = n('sensor.pellematic_pu1_l_pump');
+        const tank = `<div style="display:flex;gap:10px;align-items:center;margin-bottom:6px">
+          <div style="width:30px;height:64px;border-radius:10px;background:linear-gradient(180deg, ${tcol(po)}, ${tcol(pm)} 60%, #42A5F5);opacity:.85;box-shadow:inset 0 0 0 1px var(--divider-color)"></div>
+          <div style="font-size:12px;line-height:1.7;color:var(--secondary-text-color)">haut <b style="font-size:16px;color:var(--primary-text-color)">${fmt(po)}°</b>${isNaN(pm) ? '' : `<br>milieu <b style="font-size:16px;color:var(--primary-text-color)">${fmt(pm)}°</b>`}</div></div>`;
+        return `<div style="text-align:left">${head('mdi:storage-tank', 'Ballon tampon', tcol(po), pump > 0 ? badge(`Pompe ${fmt(pump,0)} %`, '#26C6DA', true) : '')}
+          ${tank}
+          ${row('Consigne', fmt(so,0) + ' °C')}
+          ${row('État', stext('sensor.pellematic_pu1_l_statetext'))}
+        </div>`;
+        ]]]
+    styles:
+      card:
+      - padding: 14px
+      - height: 100%
+      - min-height: 214px
+      - box-sizing: border-box
+      - align-items: flex-start
+      grid:
+      - grid-template-areas: '"body"'
+      custom_fields:
+        body:
+        - justify-self: stretch
+        - align-self: start
+    grid_options:
+      columns: 12
+  - type: custom:button-card
+    show_name: false
+    show_icon: false
+    show_state: false
+    tap_action:
+      action: none
+    hold_action:
+      action: none
+    triggers_update: all
+    extra_styles: |2
+
+        ha-icon { flex: 0 0 auto !important; width: auto !important; height: auto !important; display: inline-flex !important; margin: 0 !important; }
+        #container [id] div, #container [id] span { white-space: normal; }
+        @keyframes pe-flame { 0%,100% { transform: scale(1) translateY(0); filter: drop-shadow(0 0 4px #FF7043) } 50% { transform: scale(1.08) translateY(-1px); filter: drop-shadow(0 0 10px #FFA726) } }
+        @keyframes pe-spin { from { transform: rotate(0) } to { transform: rotate(360deg) } }
+        @keyframes pe-flow { from { background-position: 0 0 } to { background-position: 40px 0 } }
+    custom_fields:
+      body: |-
+        [[[
+        const S = (e) => states[e];
+        const n = (e) => { const s = S(e); return s ? parseFloat(s.state) : NaN; };
+        const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
+        const on = (e) => S(e) && S(e).state === 'on';
+        const tcol = (t) => isNaN(t) ? '#9E9E9E' : t < 35 ? '#42A5F5' : t < 50 ? '#26C6DA' : t < 65 ? '#FFA726' : '#EF5350';
+        const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
+
+        const head = (ic, t, c, badge) => `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+          <div style="width:32px;height:32px;border-radius:50%;background:${mix(c,18)};display:flex;align-items:center;justify-content:center"><ha-icon icon="${ic}" style="--mdc-icon-size:18px;color:${c}"></ha-icon></div>
+          <div style="font-size:15px;font-weight:600;margin-right:auto">${t}</div>${badge || ''}</div>`;
+        const big = (v, sub) => `<div style="font-size:26px;font-weight:700;letter-spacing:-.6px;line-height:1.1">${fmt(v)}<span style="font-size:13px;opacity:.55;margin-left:2px">°C</span></div><div style="font-size:12px;color:var(--secondary-text-color);margin-bottom:6px">${sub}</div>`;
+        const badge = (txt, c, spin) => `<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:12px;font-size:11px;font-weight:600;background:${mix(c,16)};color:${c}">${spin ? `<ha-icon icon="mdi:fan" style="--mdc-icon-size:12px;animation:pe-spin 1.2s linear infinite"></ha-icon>` : ''}${txt}</span>`;
+        const row = (k, v) => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:2px 0;border-top:1px solid var(--divider-color)"><span style="color:var(--secondary-text-color)">${k}</span><span style="font-weight:600">${v}</span></div>`;
+
+        const vl = n('sensor.pellematic_hk1_l_flowtemp_act'), vs = n('sensor.pellematic_hk1_l_flowtemp_set');
+        const pump = on('binary_sensor.pellematic_hk1_l_pump');
+        const slope = S('sensor.pellematic_hk1_heating_curve_slope');
+        return `<div style="text-align:left">${head('mdi:radiator', 'Circuit de chauffage', tcol(vl), !S('binary_sensor.pellematic_hk1_l_pump') ? '' : pump ? badge('Pompe', '#26C6DA', true) : badge('Pompe arrêtée', '#9E9E9E'))}
+          ${big(vl, 'Départ · Consigne ' + fmt(vs,0) + ' °C')}
+          ${row('État', stext('sensor.pellematic_hk1_l_statetext'))}
+          ${row('Consigne ambiante', fmt(n('sensor.pellematic_hk1_l_roomtemp_set'),0) + ' °C')}
+          ${slope && !isNaN(parseFloat(slope.state)) ? row('Courbe de chauffe', 'Pente ' + fmt(parseFloat(slope.state),1) + ' · ' + fmt(slope.attributes.flow_at_0,0) + '° à 0°') : ''}
+        </div>`;
+        ]]]
+    styles:
+      card:
+      - padding: 14px
+      - height: 100%
+      - min-height: 214px
+      - box-sizing: border-box
+      - align-items: flex-start
+      grid:
+      - grid-template-areas: '"body"'
+      custom_fields:
+        body:
+        - justify-self: stretch
+        - align-self: start
+    grid_options:
+      columns: 12
+  - type: custom:button-card
+    show_name: false
+    show_icon: false
+    show_state: false
+    tap_action:
+      action: none
+    hold_action:
+      action: none
+    triggers_update: all
+    extra_styles: |2
+
+        ha-icon { flex: 0 0 auto !important; width: auto !important; height: auto !important; display: inline-flex !important; margin: 0 !important; }
+        #container [id] div, #container [id] span { white-space: normal; }
+        @keyframes pe-flame { 0%,100% { transform: scale(1) translateY(0); filter: drop-shadow(0 0 4px #FF7043) } 50% { transform: scale(1.08) translateY(-1px); filter: drop-shadow(0 0 10px #FFA726) } }
+        @keyframes pe-spin { from { transform: rotate(0) } to { transform: rotate(360deg) } }
+        @keyframes pe-flow { from { background-position: 0 0 } to { background-position: 40px 0 } }
+    custom_fields:
+      body: |-
+        [[[
+        const S = (e) => states[e];
+        const n = (e) => { const s = S(e); return s ? parseFloat(s.state) : NaN; };
+        const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
+        const on = (e) => S(e) && S(e).state === 'on';
+        const tcol = (t) => isNaN(t) ? '#9E9E9E' : t < 35 ? '#42A5F5' : t < 50 ? '#26C6DA' : t < 65 ? '#FFA726' : '#EF5350';
+        const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
+
+        const head = (ic, t, c, badge) => `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+          <div style="width:32px;height:32px;border-radius:50%;background:${mix(c,18)};display:flex;align-items:center;justify-content:center"><ha-icon icon="${ic}" style="--mdc-icon-size:18px;color:${c}"></ha-icon></div>
+          <div style="font-size:15px;font-weight:600;margin-right:auto">${t}</div>${badge || ''}</div>`;
+        const big = (v, sub) => `<div style="font-size:26px;font-weight:700;letter-spacing:-.6px;line-height:1.1">${fmt(v)}<span style="font-size:13px;opacity:.55;margin-left:2px">°C</span></div><div style="font-size:12px;color:var(--secondary-text-color);margin-bottom:6px">${sub}</div>`;
+        const badge = (txt, c, spin) => `<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:12px;font-size:11px;font-weight:600;background:${mix(c,16)};color:${c}">${spin ? `<ha-icon icon="mdi:fan" style="--mdc-icon-size:12px;animation:pe-spin 1.2s linear infinite"></ha-icon>` : ''}${txt}</span>`;
+        const row = (k, v) => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:2px 0;border-top:1px solid var(--divider-color)"><span style="color:var(--secondary-text-color)">${k}</span><span style="font-weight:600">${v}</span></div>`;
+
+        const ww = n('sensor.pellematic_ww1_l_ontemp_act'), wo = n('sensor.pellematic_ww1_l_offtemp_act');
+        const pump = on('binary_sensor.pellematic_ww1_l_pump');
+        return `<div style="text-align:left">${head('mdi:shower-head', 'ECS', tcol(ww), pump ? badge('en charge', '#42A5F5', true) : '')}
+          ${big(ww, isNaN(wo) ? 'Sonde marche' : 'Sonde marche · Sonde arrêt ' + fmt(wo) + ' °C')}
+          ${row('Consigne / min', fmt(n('number.pellematic_ww1_temp_max_set'),0) + ' / ' + fmt(n('number.pellematic_ww1_temp_min_set'),0) + ' °C')}
+          ${row('État', stext('sensor.pellematic_ww1_l_statetext'))}
+        </div>`;
+        ]]]
+    styles:
+      card:
+      - padding: 14px
+      - height: 100%
+      - min-height: 214px
+      - box-sizing: border-box
+      - align-items: flex-start
+      grid:
+      - grid-template-areas: '"body"'
+      custom_fields:
+        body:
+        - justify-self: stretch
+        - align-self: start
+    grid_options:
+      columns: 12
+- type: grid
+  column_span: 2
+  cards:
+  - type: heading
+    heading: Analyse du circuit de chauffage
+    icon: mdi:chart-bell-curve
+    heading_style: title
+  - type: custom:button-card
+    show_name: false
+    show_icon: false
+    show_state: false
+    tap_action:
+      action: none
+    hold_action:
+      action: none
+    triggers_update: all
+    extra_styles: |2
+
+        ha-icon { flex: 0 0 auto !important; width: auto !important; height: auto !important; display: inline-flex !important; margin: 0 !important; }
+        #container [id] div, #container [id] span { white-space: normal; }
+        @keyframes pe-flame { 0%,100% { transform: scale(1) translateY(0); filter: drop-shadow(0 0 4px #FF7043) } 50% { transform: scale(1.08) translateY(-1px); filter: drop-shadow(0 0 10px #FFA726) } }
+        @keyframes pe-spin { from { transform: rotate(0) } to { transform: rotate(360deg) } }
+        @keyframes pe-flow { from { background-position: 0 0 } to { background-position: 40px 0 } }
+    custom_fields:
+      body: |-
+        [[[
+        const S = (e) => states[e];
+        const n = (e) => { const s = S(e); return s ? parseFloat(s.state) : NaN; };
+        const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
+        const on = (e) => S(e) && S(e).state === 'on';
+        const tcol = (t) => isNaN(t) ? '#9E9E9E' : t < 35 ? '#42A5F5' : t < 50 ? '#26C6DA' : t < 65 ? '#FFA726' : '#EF5350';
+        const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
+
+        const c = S('sensor.pellematic_hk1_heating_curve_slope');
+        const a = c ? c.attributes : {};
+        const slope = c ? parseFloat(c.state) : NaN, off = parseFloat(a.offset);
+        const room = n('sensor.pellematic_hk1_l_roomtemp_set') || 21;
+        const out = n('sensor.pellematic_system_l_ambient'), vs = n('sensor.pellematic_hk1_l_flowtemp_set'), vl = n('sensor.pellematic_hk1_l_flowtemp_act');
+        const W = 340, H = 190, L = 34, R = 10, T = 12, B = 26;
+        const xMin = -15, xMax = 20, yMin = 20, yMax = 75;
+        const X = (o) => L + (o - xMin) / (xMax - xMin) * (W - L - R);
+        const Y = (f) => T + (1 - (Math.max(yMin, Math.min(yMax, f)) - yMin) / (yMax - yMin)) * (H - T - B);
+        const flow = (o) => room + off + slope * (room - o);
+        let svg = '';
+        for (let o = -15; o <= 20; o += 5) svg += `<line x1="${X(o)}" y1="${T}" x2="${X(o)}" y2="${H-B}" stroke="var(--divider-color)" stroke-width="${o===0?1.2:.6}"/><text x="${X(o)}" y="${H-B+15}" font-size="10" text-anchor="middle" fill="var(--secondary-text-color)">${o}°</text>`;
+        for (let f = 20; f <= 70; f += 10) svg += `<line x1="${L}" y1="${Y(f)}" x2="${W-R}" y2="${Y(f)}" stroke="var(--divider-color)" stroke-width=".6"/><text x="${L-5}" y="${Y(f)+3}" font-size="10" text-anchor="end" fill="var(--secondary-text-color)">${f}</text>`;
+        let info = '';
+        if (!isNaN(slope) && !isNaN(off)) {
+          const xe = Math.min(xMax, room);
+          const pts = (o1, o2) => { const p = []; for (let o = o1; o <= o2 + 1e-6; o += .5) p.push(`${X(o).toFixed(1)},${Y(flow(o)).toFixed(1)}`); return p.join(' '); };
+          const mn = a.outdoor_min ?? xMin, mx = a.outdoor_max ?? xe;
+          svg += `<polyline points="${pts(xMin, xe)}" fill="none" stroke="#FF7043" stroke-width="2" stroke-dasharray="4 4" opacity=".55"/>`;
+          svg += `<polyline points="${pts(Math.max(xMin, mn), Math.min(xe, mx))}" fill="none" stroke="#FF7043" stroke-width="3.5" stroke-linecap="round"/>`;
+          if (!isNaN(out) && !isNaN(vs)) svg += `<circle cx="${X(out)}" cy="${Y(vs)}" r="6" fill="#FF7043" stroke="var(--card-background-color)" stroke-width="2"/>`;
+          if (!isNaN(out) && !isNaN(vl)) svg += `<circle cx="${X(out)}" cy="${Y(vl)}" r="6" fill="none" stroke="#26C6DA" stroke-width="2.5"/>`;
+          info = `Pente <b>${fmt(slope,1)}</b> · Niveau <b>${fmt(off,0)} K</b> · ${fmt(a.flow_at_0,0)}° à 0° · ${fmt(a.flow_at_minus_10,0)}° à −10°`;
+        }
+        const legend = (c, t, ring) => `<span style="display:inline-flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:50%;${ring ? `border:2px solid ${c}` : `background:${c}`}"></span>${t}</span>`;
+        return `<div style="text-align:left">
+          <div style="display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600"><ha-icon icon="mdi:chart-bell-curve" style="--mdc-icon-size:18px;color:#FF7043"></ha-icon>Courbe de chauffe (déterminée)
+            <span style="margin-left:auto;font-size:11px;padding:2px 8px;border-radius:10px;background:${mix('#42A5F5',15)};color:#42A5F5">${a.status === 'determined' ? `${fmt(a.heating_hours,0)} h de données` : 'apprend …'}</span></div>
+          <div style="font-size:12px;color:var(--secondary-text-color);margin:2px 0 6px">${info}</div>
+          <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">${svg}</svg>
+          <div style="display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--secondary-text-color);margin-top:4px">
+            ${legend('#FF7043', `Consigne actuelle ${fmt(vs,0)}° à ${fmt(out,0)}° extérieur`)}${legend('#26C6DA', `Réel ${fmt(vl,1)}°`, true)}
+            <span>— mesuré ${fmt(a.outdoor_min,0)}…${fmt(a.outdoor_max,0)}° · - - extrapolé</span></div>
+        </div>`;
+        ]]]
+    styles:
+      card:
+      - padding: 14px
+      - height: 100%
+      - min-height: 308px
+      - box-sizing: border-box
+      - align-items: flex-start
+      grid:
+      - grid-template-areas: '"body"'
+      custom_fields:
+        body:
+        - justify-self: stretch
+        - align-self: start
+    grid_options:
+      columns: 12
+  - type: custom:button-card
+    show_name: false
+    show_icon: false
+    show_state: false
+    tap_action:
+      action: none
+    hold_action:
+      action: none
+    triggers_update: all
+    extra_styles: |2
+
+        ha-icon { flex: 0 0 auto !important; width: auto !important; height: auto !important; display: inline-flex !important; margin: 0 !important; }
+        #container [id] div, #container [id] span { white-space: normal; }
+        @keyframes pe-flame { 0%,100% { transform: scale(1) translateY(0); filter: drop-shadow(0 0 4px #FF7043) } 50% { transform: scale(1.08) translateY(-1px); filter: drop-shadow(0 0 10px #FFA726) } }
+        @keyframes pe-spin { from { transform: rotate(0) } to { transform: rotate(360deg) } }
+        @keyframes pe-flow { from { background-position: 0 0 } to { background-position: 40px 0 } }
+    custom_fields:
+      body: |-
+        [[[
+        const S = (e) => states[e];
+        const n = (e) => { const s = S(e); return s ? parseFloat(s.state) : NaN; };
+        const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
+        const on = (e) => S(e) && S(e).state === 'on';
+        const tcol = (t) => isNaN(t) ? '#9E9E9E' : t < 35 ? '#42A5F5' : t < 50 ? '#26C6DA' : t < 65 ? '#FFA726' : '#EF5350';
+        const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
+
+        const SRC = 'sensor.pellematic_pu1_l_tpo_act', srcName = 'Tampon haut', srcOver = 'Tampon au-dessus de consigne';
+        const E = {vl: 'sensor.pellematic_hk1_l_flowtemp_act', vs: 'sensor.pellematic_hk1_l_flowtemp_set', po: SRC, pm: 'sensor.pellematic_pu1_l_tpm_act', out: 'sensor.pellematic_system_l_ambient', rs: 'sensor.pellematic_hk1_l_roomtemp_set', st: 'sensor.pellematic_hk1_l_state', sur: 'sensor.pellematic_hk1_flow_surplus', ty: 'sensor.pellematic_hk1_circuit_type', diag: 'sensor.pellematic_diagnosis'};
+        const vl = n(E.vl), vs = n(E.vs), po = n(E.po), pm = n(E.pm), out = n(E.out), rs = n(E.rs);
+        const sur = S(E.sur), ty = S(E.ty), hk = S(E.st), dg = S(E.diag);
+        const d = vl - vs, res = po - vs;
+        const idle = !isNaN(vs) && vs <= 10;  // consigne en hors gel, le circuit ne chauffe pas
+        const c = idle || isNaN(d) ? '#9E9E9E' : d < -5 ? '#EF5350' : d < -2 ? '#FFA726' : d > 8 ? '#FFCA28' : '#66BB6A';
+        const verdict = idle ? 'Le circuit ne demande pas de chaleur' : isNaN(d) ? '–' : d < -5 ? 'Départ nettement sous la consigne' : d < -2 ? 'Départ un peu sous la consigne' : d > 8 ? 'Départ nettement au-dessus de la consigne' : 'Départ à la consigne';
+        const mixed = ty && ty.state === 'mixed';
+        const vals = [vl, vs, po].filter(v => !isNaN(v));
+        const lo = vals.length ? Math.floor((Math.min(...vals) - 8) / 5) * 5 : 20, hi = vals.length ? Math.ceil((Math.max(...vals) + 8) / 5) * 5 : 80;
+        const pos = (v) => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
+        const dot = (v, col, ring) => isNaN(v) ? '' : `<span style="position:absolute;top:50%;left:${pos(v)}%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;box-sizing:border-box;${ring ? `border:3px solid ${col};background:var(--card-background-color)` : `background:${col}`}"></span>`;
+        const key = (col, label, v, ring) => `<span style="display:inline-flex;align-items:center;gap:5px;white-space:nowrap"><span style="width:10px;height:10px;border-radius:50%;box-sizing:border-box;${ring ? `border:2px solid ${col}` : `background:${col}`}"></span><span style="color:var(--secondary-text-color)">${label}</span><b>${fmt(v,1)}°</b></span>`;
+        const tile = (k, v, sub, kc) => `<div style="padding:7px 9px;border-radius:10px;background:${mix(kc || 'var(--primary-text-color)', kc ? 12 : 5)}">
+          <div style="font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.3px;color:${kc || 'var(--secondary-text-color)'}">${k}</div>
+          <div style="font-size:15px;font-weight:700">${v}</div><div style="font-size:10px;color:var(--secondary-text-color)">${sub}</div></div>`;
+        const flags = (hk && hk.attributes.flags_text) || [];
+        const low = ((dg && dg.attributes.findings) || []).find(f => f.code === 'flow_temperature_low' && /^hk/.test(f.component || ''));
+        const note = idle ? 'La consigne est en hors gel, la comparaison avec le départ ne dit rien pour l’instant.'
+          : low ? low.message
+          : !isNaN(res) && res < 0 && d < -2 ? `La source est ${fmt(-res,1)} K sous la consigne – le départ ne peut pas atteindre plus que ce qu’elle fournit.`
+          : d < -2 ? 'La source est assez chaude, mais le départ reste en retrait – si cela persiste, de la chaleur se perd en chemin (vanne mélangeuse, pompe, air, sonde de départ).'
+          : mixed ? 'La vanne mélangeuse abaisse le départ depuis la source jusqu’à sa consigne.'
+          : 'Sans vanne mélangeuse, le départ suit la source – un peu au-dessus de la consigne, c’est normal.';
+        return `<div style="text-align:left">
+          <div style="display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600"><ha-icon icon="mdi:pipe" style="--mdc-icon-size:18px;color:${c}"></ha-icon>Contrôle du départ
+            <span style="margin-left:auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">${flags.map(f => `<span style="font-size:10px;font-weight:600;padding:2px 7px;border-radius:9px;background:${mix('#26C6DA',16)};color:#26C6DA">${f}</span>`).join('')}</span></div>
+          <div style="font-size:18px;font-weight:700;color:${c};margin:4px 0 10px">${verdict}${idle || isNaN(d) ? '' : ` <span style="font-size:13px;font-weight:600">(${d > 0 ? '+' : ''}${fmt(d,1)} K)</span>`}</div>
+          <div style="position:relative;height:8px;border-radius:4px;background:var(--divider-color);margin:0 7px">
+            ${isNaN(vs) ? '' : `<span style="position:absolute;top:-5px;bottom:-5px;left:${pos(vs)}%;width:3px;margin-left:-1px;border-radius:2px;background:#FF7043"></span>`}
+            ${dot(po, '#FFA726')}${dot(vl, '#26C6DA', true)}
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--secondary-text-color);margin:5px 7px 0"><span>${lo}°</span><span>${fmt((lo + hi) / 2, (lo + hi) % 2 ? 1 : 0)}°</span><span>${hi}°</span></div>
+          <div style="display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;margin-top:6px">${key('#FF7043', 'Consigne', vs)}${key('#26C6DA', 'Réel', vl, true)}${srcName ? key('#FFA726', srcName, po) : ''}</div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px">
+            ${!srcName ? '' : tile('Réserve source', isNaN(res) ? '–' : (res > 0 ? '+' : '') + fmt(res,1) + ' K', srcOver, res < 0 ? '#EF5350' : res < 2 ? '#FFA726' : null)}
+            ${tile('Excédent moy.', sur && !isNaN(parseFloat(sur.state)) ? fmt(parseFloat(sur.state),1) + ' K' : '–', 'Départ au-dessus de consigne')}
+            ${tile('Circuit', ty ? (mixed ? 'mélangé' : ty.state === 'unmixed' ? 'non mélangé' : '–') : '–', ty && ty.attributes.source === 'learned' ? 'appris' : 'selon régulation')}
+            ${tile('Tampon milieu', fmt(pm,1) + '°', 'en dessous du haut ' + fmt(po - pm,1) + ' K')}
+            ${tile('Extérieur', fmt(out,0) + '°', 'Sonde extérieure')}
+            ${tile('Consigne ambiante', fmt(rs,0) + '°', 'Circuit de chauffage')}
+          </div>
+          <div style="font-size:12px;color:var(--secondary-text-color);margin-top:8px;line-height:1.45">${note}</div>
+        </div>`;
+        ]]]
+    styles:
+      card:
+      - padding: 14px
+      - height: 100%
+      - min-height: 308px
+      - box-sizing: border-box
+      - align-items: flex-start
+      grid:
+      - grid-template-areas: '"body"'
+      custom_fields:
+        body:
+        - justify-self: stretch
+        - align-self: start
+    grid_options:
+      columns: 12
+  - type: custom:apexcharts-card
+    graph_span: 48h
+    update_interval: 5min
+    header:
+      show: true
+      title: Départ vs. consigne vs. source
+      show_states: false
+    apex_config:
+      chart:
+        height: 240
+        toolbar:
+          show: false
+        zoom:
+          enabled: false
+      stroke:
+        curve: smooth
+      legend:
+        position: bottom
+        fontSize: 12px
+      grid:
+        borderColor: rgba(127,127,127,.15)
+        strokeDashArray: 3
+      xaxis:
+        labels:
+          format: HH:mm
+      tooltip:
+        x:
+          format: dd.MM. HH:mm
+    yaxis:
+    - decimals: 0
+    series:
+    - entity: sensor.pellematic_pu1_l_tpo_act
+      name: Tampon haut (source)
+      color: '#FFA726'
+      stroke_width: 2
+      group_by:
+        func: avg
+        duration: 15min
+      show:
+        legend_value: true
+    - entity: sensor.pellematic_hk1_l_flowtemp_set
+      name: Départ consigne
+      color: '#FF7043'
+      stroke_width: 2.5
+      group_by:
+        func: avg
+        duration: 15min
+      show:
+        legend_value: true
+      curve: stepline
+    - entity: sensor.pellematic_hk1_l_flowtemp_act
+      name: Départ réel
+      color: '#26C6DA'
+      stroke_width: 2.5
+      group_by:
+        func: avg
+        duration: 15min
+      show:
+        legend_value: true
+    grid_options:
+      columns: full
+- type: grid
+  cards:
+  - type: heading
+    heading: Granulés
+    icon: mdi:silo
+    heading_style: title
+  - type: custom:button-card
+    show_name: false
+    show_icon: false
+    show_state: false
+    tap_action:
+      action: none
+    hold_action:
+      action: none
+    triggers_update: all
+    extra_styles: |2
+
+        ha-icon { flex: 0 0 auto !important; width: auto !important; height: auto !important; display: inline-flex !important; margin: 0 !important; }
+        #container [id] div, #container [id] span { white-space: normal; }
+        @keyframes pe-flame { 0%,100% { transform: scale(1) translateY(0); filter: drop-shadow(0 0 4px #FF7043) } 50% { transform: scale(1.08) translateY(-1px); filter: drop-shadow(0 0 10px #FFA726) } }
+        @keyframes pe-spin { from { transform: rotate(0) } to { transform: rotate(360deg) } }
+        @keyframes pe-flow { from { background-position: 0 0 } to { background-position: 40px 0 } }
+    custom_fields:
+      body: |-
+        [[[
+        const S = (e) => states[e];
+        const n = (e) => { const s = S(e); return s ? parseFloat(s.state) : NaN; };
+        const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
+        const on = (e) => S(e) && S(e).state === 'on';
+        const tcol = (t) => isNaN(t) ? '#9E9E9E' : t < 35 ? '#42A5F5' : t < 50 ? '#26C6DA' : t < 65 ? '#FFA726' : '#EF5350';
+        const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
+
+        const lvl = n('sensor.pellematic_pe1_l_storage_fill'), max = n('sensor.pellematic_pe1_l_storage_max');
+        const warn = n('sensor.pellematic_pe1_l_storage_min'), hop = n('sensor.pellematic_pe1_l_storage_popper');
+        const today = n('sensor.pellematic_pe1_storage_fill_today'), yest = n('sensor.pellematic_pe1_storage_fill_yesterday');
+        const price = null;  // prix des granulés par kg, null = ne pas afficher le coût
+        const cost = price === null ? NaN : today * price;
+        const pct = max > 0 ? Math.max(0, Math.min(100, lvl / max * 100)) : NaN;
+        const c = lvl <= warn ? '#EF5350' : lvl <= warn * 2 ? '#FFA726' : '#8D6E63';
+        const rate = yest > 0 ? yest : today;
+        const days = rate > 0 ? Math.floor((lvl - (warn || 0)) / rate) : NaN;
+        const warnPct = max > 0 ? warn / max * 100 : NaN;
+        return `
+        <div style="text-align:left">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><div style="width:32px;height:32px;border-radius:50%;background:${mix(c,18)};display:flex;align-items:center;justify-content:center"><ha-icon icon="mdi:silo" style="--mdc-icon-size:18px;color:${c}"></ha-icon></div><div style="font-size:15px;font-weight:600">Silo à granulés</div></div>
+        <div style="display:flex;gap:16px;align-items:stretch">
+          <div style="position:relative;width:54px;flex:0 0 54px;height:122px;border-radius:12px 12px 16px 16px;background:var(--secondary-background-color);overflow:hidden;box-shadow:inset 0 0 0 1px var(--divider-color)">
+            <div style="position:absolute;left:0;right:0;bottom:0;height:${isNaN(pct) ? 0 : pct}%;background:linear-gradient(180deg, ${mix(c,85)}, ${c});transition:height .6s"></div>
+            ${isNaN(warnPct) ? '' : `<div style="position:absolute;left:0;right:0;bottom:${warnPct}%;border-top:2px dashed #EF5350;opacity:.8"></div>`}
+            <div style="position:absolute;left:0;right:0;top:6px;text-align:center;font-size:12px;font-weight:700;color:var(--primary-text-color)">${isNaN(pct) ? '' : fmt(pct,0) + '%'}</div>
+          </div>
+          <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
+            <div style="font-size:28px;font-weight:700;letter-spacing:-.6px">${fmt(lvl,0)}<span style="font-size:14px;opacity:.55;margin-left:3px">kg</span>
+              ${isNaN(max) ? '' : `<span style="font-size:13px;font-weight:500;color:var(--secondary-text-color)"> sur ${fmt(max,0)} kg</span>`}</div>
+            <div style="font-size:13px;color:${c};font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${isNaN(days) ? '&nbsp;' : `suffit env. ${days} jours jusqu’à l’alerte`}</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin-top:4px;font-size:12px;color:var(--secondary-text-color)">
+              <div>Aujourd’hui<br><b style="font-size:15px;color:var(--primary-text-color)">${fmt(today,0)} kg</b>${isNaN(cost) ? '' : ` · ${fmt(cost,2)} ${hass.config.currency || '€'}`}</div>
+              <div>Hier<br><b style="font-size:15px;color:var(--primary-text-color)">${fmt(yest,0)} kg</b></div>
+              <div>Trémie<br><b style="font-size:15px;color:var(--primary-text-color)">${fmt(hop,0)} kg</b></div>
+              <div>Alerte à<br><b style="font-size:15px;color:var(--primary-text-color)">${fmt(warn,0)} kg</b></div>
+            </div>
+          </div>
+        </div>
+        </div>`;
+        ]]]
+    styles:
+      card:
+      - padding: 14px
+      - height: 100%
+      - min-height: 214px
+      - box-sizing: border-box
+      - align-items: flex-start
+      grid:
+      - grid-template-areas: '"body"'
+      custom_fields:
+        body:
+        - justify-self: stretch
+        - align-self: start
+    grid_options:
+      columns: 12
+  - type: custom:button-card
+    show_name: false
+    show_icon: false
+    show_state: false
+    tap_action:
+      action: none
+    hold_action:
+      action: none
+    triggers_update: all
+    extra_styles: |2
+
+        ha-icon { flex: 0 0 auto !important; width: auto !important; height: auto !important; display: inline-flex !important; margin: 0 !important; }
+        #container [id] div, #container [id] span { white-space: normal; }
+        @keyframes pe-flame { 0%,100% { transform: scale(1) translateY(0); filter: drop-shadow(0 0 4px #FF7043) } 50% { transform: scale(1.08) translateY(-1px); filter: drop-shadow(0 0 10px #FFA726) } }
+        @keyframes pe-spin { from { transform: rotate(0) } to { transform: rotate(360deg) } }
+        @keyframes pe-flow { from { background-position: 0 0 } to { background-position: 40px 0 } }
+    custom_fields:
+      body: |-
+        [[[
+        const S = (e) => states[e];
+        const n = (e) => { const s = S(e); return s ? parseFloat(s.state) : NaN; };
+        const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
+        const on = (e) => S(e) && S(e).state === 'on';
+        const tcol = (t) => isNaN(t) ? '#9E9E9E' : t < 35 ? '#42A5F5' : t < 50 ? '#26C6DA' : t < 65 ? '#FFA726' : '#EF5350';
+        const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
+
+        const ash = S('sensor.pellematic_pe1_ash_fill'); const aa = ash ? ash.attributes : {};
+        const max = 7;  // kg, capacité du cendrier - à adapter à votre cendrier
+        const warn = max * 0.85;
+        const lvl = ash ? parseFloat(ash.state) : NaN;
+        const pct = isNaN(lvl) ? 0 : Math.max(0, Math.min(100, lvl / max * 100));
+        const c = lvl >= warn ? '#EF5350' : lvl >= max * 0.7 ? '#FFA726' : '#90A4AE';
+        const rate = aa.per_day != null && aa.per_day > 0 ? aa.per_day : NaN;
+        const days = isNaN(rate) || isNaN(lvl) ? NaN : Math.max(0, Math.floor((warn - lvl) / rate));
+        const day = (iso) => iso ? new Date(iso + 'T12:00').toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '–';
+        const hint = isNaN(lvl) ? 'pas encore de journal quotidien' : lvl >= warn ? 'Vider le cendrier' : isNaN(days) ? 'Accumulation en cours de calcul' : `vider dans env. ${days} jours`;
+        return `
+        <div style="text-align:left">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><div style="width:32px;height:32px;border-radius:50%;background:${mix(c,18)};display:flex;align-items:center;justify-content:center"><ha-icon icon="mdi:delete-variant" style="--mdc-icon-size:18px;color:${c}"></ha-icon></div><div style="font-size:15px;font-weight:600">Cendrier</div></div>
+        <div style="display:flex;gap:16px;align-items:stretch">
+          <div style="position:relative;width:54px;flex:0 0 54px;height:122px;border-radius:12px 12px 16px 16px;background:var(--secondary-background-color);overflow:hidden;box-shadow:inset 0 0 0 1px var(--divider-color)">
+            <div style="position:absolute;left:0;right:0;bottom:0;height:${isNaN(pct) ? 0 : pct}%;background:linear-gradient(180deg, ${mix(c,85)}, ${c});transition:height .6s"></div>
+            <div style="position:absolute;left:0;right:0;bottom:85%;border-top:2px dashed #EF5350;opacity:.8"></div>
+            <div style="position:absolute;left:0;right:0;top:6px;text-align:center;font-size:12px;font-weight:700;color:var(--primary-text-color)">${isNaN(pct) ? '' : fmt(pct,0) + '%'}</div>
+          </div>
+          <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
+            <div style="font-size:28px;font-weight:700;letter-spacing:-.6px">${fmt(lvl,1)}<span style="font-size:14px;opacity:.55;margin-left:3px">kg</span>
+              <span style="font-size:13px;font-weight:500;color:var(--secondary-text-color)"> sur ${fmt(max,0)} kg</span></div>
+            <div style="font-size:13px;color:${c};font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${hint}</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin-top:4px;font-size:12px;color:var(--secondary-text-color)">
+              <div>Accumulation<br><b style="font-size:15px;color:var(--primary-text-color)">${isNaN(rate) ? '–' : fmt(rate,2) + ' kg/jour'}</b></div>
+              <div>État au<br><b style="font-size:15px;color:var(--primary-text-color)">${day(aa.date)}</b></div>
+              <div>Dernier vidage<br><b style="font-size:15px;color:var(--primary-text-color)">${day(aa.emptied)}</b></div>
+              <div>Alerte à<br><b style="font-size:15px;color:var(--primary-text-color)">${fmt(warn,1)} kg</b></div>
+            </div>
+          </div>
+        </div>
+        </div>`;
+        ]]]
+    styles:
+      card:
+      - padding: 14px
+      - height: 100%
+      - min-height: 214px
+      - box-sizing: border-box
+      - align-items: flex-start
+      grid:
+      - grid-template-areas: '"body"'
+      custom_fields:
+        body:
+        - justify-self: stretch
+        - align-self: start
+    grid_options:
+      columns: 12
+- type: grid
+  cards:
+  - type: heading
+    heading: Diagnostic
+    icon: mdi:stethoscope
+    heading_style: title
+  - type: custom:button-card
+    show_name: false
+    show_icon: false
+    show_state: false
+    tap_action:
+      action: none
+    hold_action:
+      action: none
+    triggers_update: all
+    extra_styles: |2
+
+        ha-icon { flex: 0 0 auto !important; width: auto !important; height: auto !important; display: inline-flex !important; margin: 0 !important; }
+        #container [id] div, #container [id] span { white-space: normal; }
+        @keyframes pe-flame { 0%,100% { transform: scale(1) translateY(0); filter: drop-shadow(0 0 4px #FF7043) } 50% { transform: scale(1.08) translateY(-1px); filter: drop-shadow(0 0 10px #FFA726) } }
+        @keyframes pe-spin { from { transform: rotate(0) } to { transform: rotate(360deg) } }
+        @keyframes pe-flow { from { background-position: 0 0 } to { background-position: 40px 0 } }
+    custom_fields:
+      body: |-
+        [[[
+        const S = (e) => states[e];
+        const n = (e) => { const s = S(e); return s ? parseFloat(s.state) : NaN; };
+        const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
+        const on = (e) => S(e) && S(e).state === 'on';
+        const tcol = (t) => isNaN(t) ? '#9E9E9E' : t < 35 ? '#42A5F5' : t < 50 ? '#26C6DA' : t < 65 ? '#FFA726' : '#EF5350';
+        const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
+
+        const d = S('sensor.pellematic_diagnosis'); const st = d ? d.state : 'unknown';
+        const map = {ok:['Tout va bien','#66BB6A','mdi:check-circle'], learning:['Apprend les valeurs normales','#42A5F5','mdi:school'], notice:['Remarque','#FFCA28','mdi:information'], inefficient:['Inefficace','#FFA726','mdi:speedometer-slow'], cleaning_soon:['Nettoyage bientôt','#FFA726','mdi:broom'], maintenance_due:['Entretien requis','#FFA726','mdi:wrench-clock'], cleaning_due:['Nettoyage requis','#EF5350','mdi:broom'], warning:['Avertissement','#EF5350','mdi:alert'], fault:['Défaut','#EF5350','mdi:alert-octagon']};
+        const [label, c, ic] = map[st] || ['Inconnu', '#9E9E9E', 'mdi:help-circle'];
+        const msgs = (d && d.attributes.messages) || [];
+        const ign = S('sensor.pellematic_pe1_ignition_time'), fg = S('sensor.pellematic_pe1_flue_gas_index'), fl = S('sensor.pellematic_pe1_full_load_hours_since_maintenance');
+        const kpi = (ic, k, v, sub, kc) => `<div style="padding:10px 12px;border-radius:12px;background:${mix(kc || 'var(--primary-text-color)', kc ? 12 : 5)}">
+          <div style="display:flex;align-items:center;gap:5px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.3px;color:${kc || 'var(--secondary-text-color)'}"><ha-icon icon="${ic}" style="--mdc-icon-size:14px"></ha-icon>${k}</div>
+          <div style="font-size:19px;font-weight:700;margin-top:2px">${v}</div><div style="font-size:11px;color:var(--secondary-text-color)">${sub}</div></div>`;
+        const ia = ign ? ign.attributes : {};
+        const ignCol = ia.average && ia.reference && ia.average > ia.reference * 1.5 ? '#FFA726' : null;
+        const fgv = fg ? parseFloat(fg.state) : NaN;
+        const fgCol = fgv > 115 ? '#EF5350' : fgv > 108 ? '#FFA726' : null;
+        const suc = S('sensor.pellematic_pe1_suctions_yesterday'), igm = S('sensor.pellematic_pe1_igniter_minutes_yesterday');
+        const has = (s) => s && !isNaN(parseFloat(s.state));
+        const day = (iso) => iso ? new Date(iso + 'T12:00').toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) : '';
+        const sa = suc ? suc.attributes : {}, ga = igm ? igm.attributes : {};
+        const logTiles = (has(suc) ? kpi('mdi:vacuum-outline', 'Aspiration hier', fmt(parseFloat(suc.state),0) + ' ×', (sa.times || []).length ? `${sa.times.join(', ')} · plus longue ${fmt(sa.longest_minutes,0)} min` : 'aucune aspiration', parseFloat(suc.state) === 0 ? '#FFA726' : null) : '')
+          + (has(igm) ? kpi('mdi:fire-alert', 'Allumeur hier', fmt(parseFloat(igm.state),0) + ' min', ga.ignitions != null ? `${ga.ignitions} allumages · Ø ${fmt(ga.average_minutes,1)} min${ga.failed ? ' · ' + ga.failed + ' échoués' : ''}` : '', ga.failed ? '#EF5350' : null) : '');
+        return `<div style="text-align:left">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+            <div style="width:38px;height:38px;border-radius:12px;background:${mix(c,18)};display:flex;align-items:center;justify-content:center"><ha-icon icon="${ic}" style="--mdc-icon-size:22px;color:${c}"></ha-icon></div>
+            <div><div style="font-size:16px;font-weight:700;color:${c}">${label}</div><div style="font-size:12px;color:var(--secondary-text-color)">Diagnostic & alerte précoce</div></div></div>
+          ${msgs.length ? `<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px">${msgs.map(m => `<div style="display:flex;gap:8px;align-items:flex-start;font-size:13px;padding:8px 10px;border-radius:10px;background:${mix(c,10)}"><ha-icon icon="mdi:chevron-right" style="--mdc-icon-size:16px;color:${c}"></ha-icon><span>${m}</span></div>`).join('')}</div>` : ''}
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px">
+            ${kpi('mdi:fan', 'Indice d’extraction', fmt(fgv,0) + ' %', fg && fg.attributes.learning_progress < 100 ? `apprend ${fmt(fg.attributes.learning_progress,0)} %` : '100 % = normal', fgCol)}
+            ${kpi('mdi:fire-circle', 'Allumage', fmt(parseFloat(ign && ign.state),1) + ' min', ia.average ? `Ø ${fmt(ia.average,1)} · normal ${fmt(ia.reference,1)}` : '', ignCol)}
+            ${kpi('mdi:restart', 'Démarrages / jour', fmt(n('sensor.pellematic_pe1_burner_starts_per_day'),1), `${fmt(n('sensor.pellematic_pe1_burner_runtime_per_start'),0)} min par démarrage`)}
+            ${kpi('mdi:wrench-clock', 'Depuis entretien', fmt(parseFloat(fl && fl.state),0) + ' h', fl && fl.attributes.days != null ? `Pleine charge · ${fl.attributes.days} jours` : 'Pleine charge')}
+            ${kpi('mdi:counter', 'Brûleur total', fmt(n('sensor.pellematic_pe1_l_runtime'),0) + ' h', `${fmt(n('sensor.pellematic_pe1_l_starts'),0)} démarrages`)}
+            ${kpi('mdi:message-alert-outline', 'Messages', fmt(n('sensor.pellematic_message_count'),0), n('sensor.pellematic_system_l_errors') > 0 ? 'Erreur active' : 'aucune erreur active')}
+            ${logTiles}
+          </div></div>`;
+        ]]]
+    styles:
+      card:
+      - padding: 16px
+      - height: 100%
+      grid:
+      - grid-template-areas: '"body"'
+      custom_fields:
+        body:
+        - justify-self: stretch
+        - align-self: start
+    grid_options:
+      columns: full
+  - type: custom:button-card
+    show_name: false
+    show_icon: false
+    show_state: false
+    tap_action:
+      action: none
+    hold_action:
+      action: none
+    triggers_update:
+    - sensor.pellematic_last_message
+    extra_styles: |2
+
+        ha-icon { flex: 0 0 auto !important; width: auto !important; height: auto !important; display: inline-flex !important; margin: 0 !important; }
+        #container [id] div, #container [id] span { white-space: normal; }
+        @keyframes pe-flame { 0%,100% { transform: scale(1) translateY(0); filter: drop-shadow(0 0 4px #FF7043) } 50% { transform: scale(1.08) translateY(-1px); filter: drop-shadow(0 0 10px #FFA726) } }
+        @keyframes pe-spin { from { transform: rotate(0) } to { transform: rotate(360deg) } }
+        @keyframes pe-flow { from { background-position: 0 0 } to { background-position: 40px 0 } }
+    custom_fields:
+      body: |-
+        [[[
+        const S = (e) => states[e];
+        const n = (e) => { const s = S(e); return s ? parseFloat(s.state) : NaN; };
+        const fmt = (v, d = 1) => typeof v !== 'number' || isNaN(v) ? '–' : v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const mix = (c, p) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
+        const on = (e) => S(e) && S(e).state === 'on';
+        const tcol = (t) => isNaN(t) ? '#9E9E9E' : t < 35 ? '#42A5F5' : t < 50 ? '#26C6DA' : t < 65 ? '#FFA726' : '#EF5350';
+        const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
+
+        const m = S('sensor.pellematic_last_message'); const h = (m && m.attributes.history) || [];
+        const rows = h.slice(0, 6).map(x => `<div style="display:grid;grid-template-columns:74px 1fr auto;gap:8px;font-size:12px;padding:5px 0;border-top:1px solid var(--divider-color)">
+          <span style="color:var(--secondary-text-color)">${new Date(x.time).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</span>
+          <span style="font-weight:500">${x.text}</span><span style="color:var(--secondary-text-color)">${x.code || ''}</span></div>`).join('');
+        return `<div style="text-align:left"><div style="display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600;margin-bottom:6px"><ha-icon icon="mdi:message-text-clock-outline" style="--mdc-icon-size:18px;color:var(--secondary-text-color)"></ha-icon>Messages de la chaudière</div>
+          ${rows || '<div style="font-size:13px;color:var(--secondary-text-color)">Aucun message</div>'}</div>`;
+        ]]]
+    styles:
+      card:
+      - padding: 14px
+      - height: 100%
+      grid:
+      - grid-template-areas: '"body"'
+      custom_fields:
+        body:
+        - justify-self: stretch
+        - align-self: start
+    grid_options:
+      columns: full
+- type: grid
+  column_span: 3
+  cards:
+  - type: heading
+    heading: Historique
+    icon: mdi:chart-line
+    heading_style: title
+  - type: custom:apexcharts-card
+    graph_span: 48h
+    update_interval: 5min
+    header:
+      show: true
+      title: Températures 48 h
+      show_states: false
+    apex_config:
+      chart:
+        height: 300
+        toolbar:
+          show: false
+        zoom:
+          enabled: false
+      stroke:
+        curve: smooth
+      legend:
+        position: bottom
+        fontSize: 12px
+      grid:
+        borderColor: rgba(127,127,127,.15)
+        strokeDashArray: 3
+      xaxis:
+        labels:
+          format: HH:mm
+      tooltip:
+        x:
+          format: dd.MM. HH:mm
+    yaxis:
+    - id: t
+      decimals: 0
+      apex_config:
+        title:
+          text: °C
+    - id: m
+      opposite: true
+      min: 0
+      max: 100
+      decimals: 0
+      apex_config:
+        title:
+          text: Modulation %
+    series:
+    - entity: sensor.pellematic_pe1_l_modulation
+      name: Modulation
+      color: '#FF7043'
+      stroke_width: 0
+      group_by:
+        func: max
+        duration: 10min
+      show:
+        legend_value: true
+      type: area
+      opacity: 0.15
+      yaxis_id: m
+    - entity: sensor.pellematic_pe1_l_temp_act
+      name: Chaudière
+      color: '#EF5350'
+      stroke_width: 2
+      group_by:
+        func: avg
+        duration: 15min
+      show:
+        legend_value: true
+      yaxis_id: t
+    - entity: sensor.pellematic_pu1_l_tpo_act
+      name: Tampon haut
+      color: '#FFA726'
+      stroke_width: 2
+      group_by:
+        func: avg
+        duration: 15min
+      show:
+        legend_value: true
+      yaxis_id: t
+    - entity: sensor.pellematic_pu1_l_tpm_act
+      name: Tampon milieu
+      color: '#FFCA28'
+      stroke_width: 2
+      group_by:
+        func: avg
+        duration: 15min
+      show:
+        legend_value: true
+      yaxis_id: t
+    - entity: sensor.pellematic_hk1_l_flowtemp_act
+      name: Départ
+      color: '#26C6DA'
+      stroke_width: 2
+      group_by:
+        func: avg
+        duration: 15min
+      show:
+        legend_value: true
+      yaxis_id: t
+    - entity: sensor.pellematic_ww1_l_ontemp_act
+      name: ECS
+      color: '#42A5F5'
+      stroke_width: 2
+      group_by:
+        func: avg
+        duration: 15min
+      show:
+        legend_value: true
+      yaxis_id: t
+    - entity: sensor.pellematic_system_l_ambient
+      name: Extérieur
+      color: '#90A4AE'
+      stroke_width: 1.5
+      group_by:
+        func: avg
+        duration: 15min
+      show:
+        legend_value: true
+      yaxis_id: t
+    grid_options:
+      columns: full
+  - type: custom:apexcharts-card
+    graph_span: 21d
+    span:
+      end: day
+    update_interval: 15min
+    header:
+      show: true
+      title: Consommation de granulés par jour
+      show_states: false
+    apex_config:
+      chart:
+        height: 260
+        toolbar:
+          show: false
+        zoom:
+          enabled: false
+      plotOptions:
+        bar:
+          borderRadius: 4
+          columnWidth: 65%
+      legend:
+        position: bottom
+        fontSize: 12px
+      grid:
+        borderColor: rgba(127,127,127,.15)
+        strokeDashArray: 3
+      xaxis:
+        labels:
+          format: dd.MM.
+      tooltip:
+        x:
+          format: ddd dd.MM.
+    yaxis:
+    - id: kg
+      min: 0
+      decimals: 0
+      apex_config:
+        title:
+          text: kg
+    - id: out
+      opposite: true
+      decimals: 0
+      apex_config:
+        title:
+          text: Extérieur °C
+    series:
+    - entity: sensor.pellematic_pe1_storage_fill_today
+      name: Consommation
+      type: column
+      color: '#8D6E63'
+      yaxis_id: kg
+      group_by:
+        func: max
+        duration: 1d
+      show:
+        legend_value: false
+    - entity: sensor.pellematic_system_l_ambient
+      name: Extérieur moy.
+      type: line
+      color: '#42A5F5'
+      stroke_width: 2
+      yaxis_id: out
+      group_by:
+        func: avg
+        duration: 1d
+      show:
+        legend_value: false
+    grid_options:
+      columns: full
+- type: grid
+  column_span: 3
+  cards:
+  - type: heading
+    heading: Commandes
+    icon: mdi:tune-variant
+    heading_style: subtitle
+  - type: tile
+    entity: select.pellematic_system_mode
+    name: Mode installation
+    grid_options:
+      columns: 12
+    features_position: bottom
+    vertical: false
+    features:
+    - type: select-options
+    icon: mdi:power-settings
+  - type: tile
+    entity: select.pellematic_hk1_mode_auto
+    name: Mode circuit de chauffage
+    grid_options:
+      columns: 12
+    features_position: bottom
+    vertical: false
+    features:
+    - type: select-options
+    icon: mdi:radiator
+  - type: tile
+    entity: number.pellematic_hk1_temp_heat
+    name: Température de confort
+    grid_options:
+      columns: 12
+    features_position: bottom
+    vertical: false
+    features:
+    - type: numeric-input
+      style: buttons
+    icon: mdi:home-thermometer
+  - type: tile
+    entity: number.pellematic_hk1_temp_setback
+    name: Température réduite
+    grid_options:
+      columns: 12
+    features_position: bottom
+    vertical: false
+    features:
+    - type: numeric-input
+      style: buttons
+    icon: mdi:home-thermometer-outline
+  - type: tile
+    entity: select.pellematic_ww1_mode_auto
+    name: Mode ECS
+    grid_options:
+      columns: 12
+    features_position: bottom
+    vertical: false
+    features:
+    - type: select-options
+    icon: mdi:shower-head
+  - type: tile
+    entity: select.pellematic_ww1_heat_once
+    name: Charger l’ECS une fois
+    grid_options:
+      columns: 12
+    features_position: bottom
+    vertical: false
+    features:
+    - type: select-options
+    icon: mdi:water-boiler
+  - type: tile
+    entity: number.pellematic_ww1_temp_max_set
+    name: Consigne ECS
+    grid_options:
+      columns: 12
+    features_position: bottom
+    vertical: false
+    features:
+    - type: numeric-input
+      style: buttons
+    icon: mdi:thermometer-water
+  - type: tile
+    entity: number.pellematic_ww1_temp_min_set
+    name: ECS min
+    grid_options:
+      columns: 12
+    features_position: bottom
+    vertical: false
+    features:
+    - type: numeric-input
+      style: buttons
+    icon: mdi:thermometer-low
+  - type: tile
+    entity: select.pellematic_hk1_oekomode
+    name: Mode éco circuit de chauffage
+    grid_options:
+      columns: 12
+    features_position: bottom
+    vertical: false
+    features:
+    - type: select-options
+    icon: mdi:leaf
+  - type: tile
+    entity: button.pellematic_pe1_maintenance_done
+    name: Entretien / nettoyage effectué
+    icon: mdi:wrench-check
+    state_content: last_changed
+    grid_options:
+      columns: 12
+    tap_action:
+      action: perform-action
+      perform_action: button.press
+      target:
+        entity_id: button.pellematic_pe1_maintenance_done
+      confirmation:
+        text: Vraiment marquer l’entretien ou le nettoyage comme effectué ? Le compteur d’entretien repart alors de zéro et la valeur normale du ventilateur d’extraction est réapprise.
