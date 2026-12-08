@@ -77,7 +77,7 @@ In HACS search for **button-card** and **apexcharts-card**, download both and re
 1. Open **Developer tools → Actions** (in older Home Assistant versions the tab is called
    *Services*).
 2. In the action field type "dashboard" and choose
-   **Ökofen Pellematic & GreenFOX: Generate dashboard (experimental)**.
+   **Generate dashboard** (`oekofen_pellematic_compact.generate_dashboard`).
 3. Optional: tick the fields you want to set.
 
    | Field | What it does | Default |
