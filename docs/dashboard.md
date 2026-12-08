@@ -86,6 +86,7 @@ In HACS search for **button-card** and **apexcharts-card**, download both and re
    | Pellet price per kg | Shows what was burned today in money, in the currency of Home Assistant | No cost shown |
    | Ash box capacity | The "full" mark of the ash box card | 7 kg |
    | PIN for the controls | 4 to 8 digits: the controls stay hidden until the PIN is entered, see [Controls](#controls-collapsed-and-optionally-behind-a-pin) | No lock |
+   | Remove the PIN | Forgets the PIN and removes the lock | Off |
    | Also save as file | Writes the view to `oekofen_pellematic_dashboard.yaml` in the config folder as well | Off |
    | Installation | Only with more than one Ökofen installation: which one | The only one |
 
@@ -128,18 +129,28 @@ The arrow at the right of its heading expands and collapses it. The state is kep
 **Dashboard: show controls**, which the integration creates for this purpose (v4.8.1 or newer);
 it is the same for everyone who looks at the dashboard.
 
-With a **PIN** (the field *PIN for the controls* of the action) the expanded section first shows
-a single tile, "Enter PIN to unlock". Its button opens Home Assistant's code dialog. After the
-right PIN the controls appear, and a green open lock in the heading closes them again. They also
-lock by themselves after 10 minutes, when the section is collapsed and when Home Assistant
-restarts.
+With a **PIN** (the field *PIN for the controls* of the action, 4 to 8 digits) the expanded
+section first shows a single tile, "Enter PIN to unlock". Its **Unlock** button opens Home
+Assistant's code dialog, a text field. After the right PIN the controls appear, and a green open
+lock in the heading closes them again. They also lock by themselves after 10 minutes, when the
+section is collapsed and when Home Assistant restarts.
 
-- The PIN is stored as a salted hash in Home Assistant, not in the dashboard.
-- To change the PIN, call the action again with the new one. The dashboard itself does not
+- **To change the PIN**, call the action again with the new one. The dashboard itself does not
   change, so you need not paste it again.
+- **To remove the PIN**, call the action with *Remove the PIN* and replace the view with the
+  response. A view that was generated with a PIN keeps its controls hidden once the lock is gone.
 - A dashboard generated without a PIN has no lock.
-- **This is a child lock for a wall tablet, not a security feature.** Whoever may call actions in
-  Home Assistant can still change every setting directly.
+- The PIN belongs to a lock entity, **Dashboard: controls**, which exists only once a PIN was
+  set. You may rename it; if you do, or if you disable it, generate the dashboard again, because
+  the view names the entity.
+
+**This is a child lock for a wall tablet, not a security feature.**
+
+- Whoever may call actions in Home Assistant can change every setting directly, or set a new PIN.
+- The integration keeps the PIN as a salted hash and never writes it into the dashboard. But
+  what you type into an action travels through Home Assistant like any other action data: the
+  recorder database and debug logs can contain it. Do not reuse a PIN that protects something
+  else.
 
 ### After changes to your installation
 
@@ -160,6 +171,8 @@ Changes you made by hand are not carried over, so keep them in a separate view o
 | The action answers "no values of a boiler, heat pump or heating circuit found" | The entities have no values yet, right after installing or restarting. Wait a minute and try again |
 | "config_entry_id is needed" | You have more than one Ökofen installation: choose which one in the field **Installation** |
 | A card or row you expected is missing | The entity behind it is disabled, or your firmware does not report the value. Enable the entity and generate again |
+| The controls stay hidden after expanding, with no PIN tile either | The view names a lock or switch that no longer exists under that ID (renamed, disabled, or the PIN was removed). Generate the dashboard again and replace the view |
+| The action answers "The lock for the controls … is disabled" | Enable that entity under **Settings → Devices & services → Entities**, wait half a minute, and call the action again. Or call it without a PIN |
 | A chart stays empty | apexcharts-card reads the recorder: new entities need some hours of history |
 | Texts of the boiler are in another language than the dashboard | Status texts come from the Touch in its own language, findings of the diagnostics module in the language of Home Assistant |
 

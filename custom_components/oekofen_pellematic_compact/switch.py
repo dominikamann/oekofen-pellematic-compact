@@ -35,7 +35,9 @@ async def async_setup_entry(
         "manufacturer": ATTR_MANUFACTURER,
         "model": ATTR_MODEL,
     }
-    async_add_entities([DashboardControlsSwitch(hub_name, device_info)])
+    from .lock import dashboard_state
+
+    async_add_entities([DashboardControlsSwitch(hub_name, device_info, dashboard_state(hass, hub_name))])
 
 
 class DashboardControlsSwitch(SwitchEntity, RestoreEntity):
@@ -47,7 +49,8 @@ class DashboardControlsSwitch(SwitchEntity, RestoreEntity):
     _attr_translation_key = KEY
     _attr_icon = "mdi:tune-variant"
 
-    def __init__(self, hub_name: str, device_info: dict) -> None:
+    def __init__(self, hub_name: str, device_info: dict, state: dict) -> None:
+        self._state = state  # shared with the PIN lock of the installation, if there is one
         self._attr_unique_id = f"{hub_name.lower()}_{KEY}"
         self.entity_id = f"switch.{slugify(hub_name)}_{KEY}"
         self._attr_device_info = device_info
@@ -66,3 +69,6 @@ class DashboardControlsSwitch(SwitchEntity, RestoreEntity):
     async def async_turn_off(self, **kwargs: Any) -> None:
         self._attr_is_on = False
         self.async_write_ha_state()
+        lock = self._state.get("lock")
+        if lock is not None:
+            lock.close()  # collapsed controls are locked controls

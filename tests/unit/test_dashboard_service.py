@@ -324,7 +324,7 @@ async def test_pin_can_be_changed_survives_a_restart_and_is_optional_per_view(ha
     assert hass.states.get(LOCK).state == "unlocked"
 
 
-@pytest.mark.parametrize("pin", ["12", "123456789", "12ab", ""])
+@pytest.mark.parametrize("pin", ["12", "123", "123456789", "12ab", ""])
 async def test_a_pin_is_four_to_eight_digits(hass, enable_custom_integrations, pin):
     await _setup(hass, "api_response_base_da.json")
     with pytest.raises(Exception):
@@ -339,3 +339,151 @@ async def test_a_pin_needs_the_switch(hass, enable_custom_integrations):
     with pytest.raises(ServiceValidationError):
         await _generate(hass, pin="4711")
     assert hass.states.get(LOCK) is None
+
+
+def _dashboard_state(hass):
+    return hass.data[DOMAIN]["Pellematic"]["dashboard"]
+
+
+async def test_the_view_uses_the_lock_as_home_assistant_registered_it(hass, enable_custom_integrations, hass_storage):
+    """Not as the integration asked for it: the ID may be taken, or renamed later."""
+    await _setup(hass, "api_response_base_da.json")
+    er.async_get(hass).async_get_or_create("lock", "other", "front-door", suggested_object_id="pellematic_dashboard_controls")
+    text = dashboard.to_yaml(await _generate(hass, language="de", pin="4711"))
+    real = er.async_get(hass).async_get_entity_id("lock", DOMAIN, "pellematic_dashboard_controls")
+    assert real == "lock.pellematic_dashboard_controls_2"
+    assert f"entity: {real}" in text and "entity: lock.pellematic_dashboard_controls\n" not in text
+    assert hass.states.get(real).state == "locked"  # there when the view is pasted
+
+    er.async_get(hass).async_update_entity(real, new_entity_id="lock.kids")
+    await hass.async_block_till_done()
+    text = dashboard.to_yaml(await _generate(hass, language="de", pin="4711"))
+    assert "entity: lock.kids" in text and real not in text
+    await hass.services.async_call("lock", "unlock", {"entity_id": "lock.kids", "code": "4711"}, blocking=True)
+    assert hass.states.get("lock.kids").state == "unlocked"
+
+
+async def test_a_renamed_switch_still_locks_when_it_collapses(hass, enable_custom_integrations, hass_storage):
+    await _setup(hass, "api_response_base_da.json")
+    await _generate(hass, pin="4711")
+    er.async_get(hass).async_update_entity(SWITCH, new_entity_id="switch.show")
+    await hass.async_block_till_done()
+    await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.show"}, blocking=True)
+    await _lock(hass, "unlock", code="4711")
+    assert hass.states.get(LOCK).state == "unlocked"
+    await hass.services.async_call("switch", "turn_off", {"entity_id": "switch.show"}, blocking=True)
+    assert hass.states.get(LOCK).state == "locked"
+
+
+async def test_expanding_does_not_lock(hass, enable_custom_integrations, hass_storage):
+    await _setup(hass, "api_response_base_da.json")
+    await _generate(hass, pin="4711")
+    await _lock(hass, "unlock", code="4711")
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SWITCH}, blocking=True)
+    assert hass.states.get(LOCK).state == "unlocked"
+
+
+async def test_a_disabled_lock_is_told_and_the_pin_stays(hass, enable_custom_integrations, hass_storage):
+    entry = await _setup(hass, "api_response_base_da.json")
+    await _generate(hass, pin="4711")
+    before = dict(hass_storage[f"{DOMAIN}.dashboard_lock.{entry.entry_id}"]["data"])
+    er.async_get(hass).async_update_entity(LOCK, disabled_by=er.RegistryEntryDisabler.USER)
+    await hass.async_block_till_done()
+    with pytest.raises(ServiceValidationError, match="disabled"):
+        await _generate(hass, pin="9999")
+    assert hass_storage[f"{DOMAIN}.dashboard_lock.{entry.entry_id}"]["data"] == before
+    # and after a reload, when the lock entity was never added at all
+    with patch(FETCH, return_value=load_fixture("api_response_base_da.json")):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    with pytest.raises(ServiceValidationError, match="disabled"):
+        await _generate(hass, pin="9999")
+    assert "lock." not in dashboard.to_yaml(await _generate(hass))  # without a PIN it still works
+
+
+async def test_a_lock_removed_from_the_registry_is_created_again(hass, enable_custom_integrations, hass_storage):
+    await _setup(hass, "api_response_base_da.json")
+    await _generate(hass, pin="4711")
+    er.async_get(hass).async_remove(LOCK)
+    await hass.async_block_till_done()
+    assert hass.states.get(LOCK) is None and _dashboard_state(hass)["lock"] is None
+    text = dashboard.to_yaml(await _generate(hass, language="de", pin="2468"))
+    assert f"entity: {LOCK}" in text and hass.states.get(LOCK).state == "locked"
+    await _lock(hass, "unlock", code="2468")
+
+
+async def test_a_failed_call_leaves_the_pin_alone(hass, enable_custom_integrations, hass_storage):
+    await _setup(hass, "api_response_base_da.json")
+    await _generate(hass, pin="4711")
+    with patch.object(dashboard, "generate", side_effect=dashboard.DashboardError("broken")):
+        with pytest.raises(ServiceValidationError):
+            await _generate(hass, pin="9999")
+    await _lock(hass, "unlock", code="4711")
+    assert hass.states.get(LOCK).state == "unlocked"
+
+
+async def test_the_same_pin_is_stored_differently_each_time(hass, enable_custom_integrations, hass_storage):
+    entry = await _setup(hass, "api_response_base_da.json")
+    key = f"{DOMAIN}.dashboard_lock.{entry.entry_id}"
+    await _generate(hass, pin="4711")
+    first = dict(hass_storage[key]["data"])
+    await _generate(hass, pin="4711")
+    second = hass_storage[key]["data"]
+    assert first["salt"] != second["salt"] and first["hash"] != second["hash"]
+
+
+async def test_the_pin_can_be_removed(hass, enable_custom_integrations, hass_storage):
+    entry = await _setup(hass, "api_response_base_da.json")
+    key = f"{DOMAIN}.dashboard_lock.{entry.entry_id}"
+    await _generate(hass, pin="4711")
+    with pytest.raises(ServiceValidationError):
+        await _generate(hass, pin="4711", remove_pin=True)
+    text = dashboard.to_yaml(await _generate(hass, language="de", remove_pin=True))
+    await hass.async_block_till_done()
+    assert "lock." not in text and hass.states.get(LOCK) is None
+    assert er.async_get(hass).async_get(LOCK) is None and key not in hass_storage
+    with patch(FETCH, return_value=load_fixture("api_response_base_da.json")):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert hass.states.get(LOCK) is None  # it does not come back
+    await _generate(hass, remove_pin=True)  # nothing to remove is no error
+
+
+async def test_removing_the_installation_removes_its_pin(hass, enable_custom_integrations, hass_storage):
+    entry = await _setup(hass, "api_response_base_da.json")
+    key = f"{DOMAIN}.dashboard_lock.{entry.entry_id}"
+    await _generate(hass, pin="4711")
+    assert key in hass_storage
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert key not in hass_storage
+
+
+async def test_unlocking_again_restarts_the_ten_minutes_and_unloading_stops_the_clock(hass, enable_custom_integrations, hass_storage, freezer):
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    async def advance(minutes):
+        freezer.tick(timedelta(minutes=minutes))
+        with patch(FETCH, return_value=load_fixture("api_response_base_da.json")):  # the poll runs too
+            async_fire_time_changed(hass, dt_util.utcnow())
+            await hass.async_block_till_done()
+
+    entry = await _setup(hass, "api_response_base_da.json")
+    await _generate(hass, pin="4711")
+    await _lock(hass, "unlock", code="4711")
+    await advance(8)
+    await _lock(hass, "unlock", code="4711")  # at minute 8
+    await advance(4)  # minute 12: the first timer would have locked at 10
+    assert hass.states.get(LOCK).state == "unlocked"
+    await advance(7)  # minute 19: ten minutes after the second unlock
+    assert hass.states.get(LOCK).state == "locked"
+
+    await _lock(hass, "unlock", code="4711")
+    entity = _dashboard_state(hass)["lock"]
+    assert entity._relock is not None
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entity._relock is None

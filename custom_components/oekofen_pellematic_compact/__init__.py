@@ -709,38 +709,52 @@ async def async_setup_services(hass: HomeAssistant) -> None:
                 f"no dashboard translation for '{language}', available: {', '.join(available)}"
             )
         entities = dashboard_entities(hass, entry)  # reads the registry: event loop only
-        # The PIN lock is part of the view only when a PIN comes with this call.
-        from .lock import async_set_pin
+        from . import lock as dashboard_lock
 
-        lock = dashboard.canonical_id("lock", f"{entry.data[CONF_NAME].lower()}_dashboard_controls", entry.data[CONF_NAME])
+        # The PIN lock is part of the view only when a PIN comes with this call.
+        hub_name = entry.data[CONF_NAME]
+        lock = dashboard.canonical_id("lock", dashboard_lock.unique_id(hub_name), hub_name)
+        switch = dashboard.canonical_id("switch", dashboard_lock.unique_id(hub_name), hub_name)
         entities.pop(lock, None)
-        if call.data.get("pin"):
-            switch = lock.replace("lock.", "switch.", 1)
+        pin = call.data.get("pin")
+        if pin and call.data.get("remove_pin"):
+            raise ServiceValidationError("pin and remove_pin exclude each other")
+        if pin:
             if switch not in entities:
                 raise ServiceValidationError(
-                    "The PIN needs the switch 'Dashboard: show controls' of this installation; it is disabled"
+                    "The PIN needs the switch 'Dashboard: show controls' of this installation, "
+                    "which is disabled or missing"
                 )
-            entities[lock] = await async_set_pin(hass, entry, call.data["pin"])
+            dashboard_lock.async_check_lock_usable(hass, entry)
+            entities[lock] = dashboard_lock.planned_lock_entity_id(hass, entry)
 
         def build():
-            view = dashboard.generate(
+            return dashboard.generate(
                 entities,
                 language,
                 pellet_price=call.data.get("pellet_price"),
                 ash_box_kg=call.data.get("ash_box_kg"),
             )
-            if call.data.get("save_file"):
-                _write_text(hass.config.path(DASHBOARD_FILE), dashboard.to_yaml(view))
-            return view
 
         try:
             view = await hass.async_add_executor_job(build)
+            if pin:
+                # Only now, with a view in hand, is the PIN changed. The lock may
+                # have got another entity ID than planned: the view follows it.
+                real = await dashboard_lock.async_set_pin(hass, entry, pin)
+                if real != entities[lock]:
+                    entities[lock] = real
+                    view = await hass.async_add_executor_job(build)
+            elif call.data.get("remove_pin"):
+                await dashboard_lock.async_remove_pin(hass, entry)
+            if call.data.get("save_file"):
+                path = hass.config.path(DASHBOARD_FILE)
+                await hass.async_add_executor_job(_write_text, path, dashboard.to_yaml(view))
+                _LOGGER.info("Dashboard for '%s' written to %s", hub_name, path)
         except dashboard.DashboardError as err:
             raise ServiceValidationError(str(err)) from err
         except OSError as err:
             raise HomeAssistantError(f"could not write {DASHBOARD_FILE}: {err}") from err
-        if call.data.get("save_file"):
-            _LOGGER.info("Dashboard for '%s' written to %s", entry.data[CONF_NAME], hass.config.path(DASHBOARD_FILE))
         return view
 
     if not hass.services.has_service(DOMAIN, "generate_dashboard"):
@@ -761,6 +775,7 @@ GENERATE_DASHBOARD_SCHEMA = vol.Schema({
     vol.Optional("pellet_price"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1000)),
     vol.Optional("ash_box_kg"): vol.All(vol.Coerce(float), vol.Range(min=0, max=1000, min_included=False)),
     vol.Optional("pin"): vol.All(cv.string, vol.Match(r"^\d{4,8}$", msg="the PIN must be 4 to 8 digits")),
+    vol.Optional("remove_pin", default=False): cv.boolean,
     vol.Optional("save_file", default=False): cv.boolean,
 })
 
@@ -845,6 +860,13 @@ async def rediscover_and_update_entry(hass: HomeAssistant, entry: ConfigEntry) -
             _LOGGER.warning("No components discovered for %s", hub_name)
     except Exception as e:
         _LOGGER.error("Failed to re-discover components: %s", e)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """The installation is removed for good: drop what was stored for its dashboard."""
+    from .lock import async_remove_store
+
+    await async_remove_store(hass, entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
