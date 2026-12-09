@@ -289,14 +289,15 @@ async def test_a_pin_puts_a_lock_in_front_of_the_controls(hass, enable_custom_in
     await hass.async_block_till_done()
     assert hass.states.get(LOCK).state == "locked"
 
-    # and so does time
+    # and so does time (the poll of the boiler runs on the same clock)
     await _lock(hass, "unlock", code="4711")
-    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=9))
-    await hass.async_block_till_done()
-    assert hass.states.get(LOCK).state == "unlocked"
-    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=11))
-    await hass.async_block_till_done()
-    assert hass.states.get(LOCK).state == "locked"
+    with patch(FETCH, return_value=load_fixture("api_response_base_da.json")):
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=9))
+        await hass.async_block_till_done()
+        assert hass.states.get(LOCK).state == "unlocked"
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=11))
+        await hass.async_block_till_done()
+        assert hass.states.get(LOCK).state == "locked"
 
 
 async def test_pin_can_be_changed_survives_a_restart_and_is_optional_per_view(hass, enable_custom_integrations, hass_storage):
