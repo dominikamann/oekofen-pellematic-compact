@@ -100,6 +100,14 @@ async def async_setup_entry(
         create_climate_entities, async_add_entities
     )
 
+# Home Assistant 2026.12 renamed the temperature members of a climate entity
+# (current_temperature -> native_current_temperature, and so on) and warns
+# about the old names until they stop working in 2027.11. Older versions only
+# know the old names. The entity defines whichever set the running Home
+# Assistant has.
+NATIVE_TEMPERATURES = hasattr(ClimateEntity, "native_target_temperature")
+
+
 class PellematicClimate(ClimateEntity):
     def __init__(
         self,
@@ -118,8 +126,11 @@ class PellematicClimate(ClimateEntity):
         self._attr_object_id = f"{self._prefix}_climate".lower()
         self._attr_current_option = None
         self._device_info = device_info
-        self._attr_temperature_unit = UnitOfTemperature.CELSIUS
-        self._attr_current_temperature = None
+        if NATIVE_TEMPERATURES:
+            self._attr_native_temperature_unit = UnitOfTemperature.CELSIUS
+        else:
+            self._attr_temperature_unit = UnitOfTemperature.CELSIUS
+        self._room_temperature = None
         self._attr_target_temperature_comfort = None
         self._attr_target_temperature_slow = None
         self._attr_target_temperature_auto = None
@@ -158,7 +169,7 @@ class PellematicClimate(ClimateEntity):
         if "L_roomtemp_act" in data:
             # Convert to float, handling both numeric and string values
             try:
-                self._attr_current_temperature = float(get_api_value(data["L_roomtemp_act"], 0)) / 10
+                self._room_temperature = float(get_api_value(data["L_roomtemp_act"], 0)) / 10
             except (ValueError, TypeError):
                 _LOGGER.warning("Invalid L_roomtemp_act value: %s", data["L_roomtemp_act"])
             
@@ -238,12 +249,10 @@ class PellematicClimate(ClimateEntity):
     def unique_id(self):
         return f"{self._attr_unique_id}"
     
-    @property
-    def current_temperature(self) -> float | None:
-        return self._attr_current_temperature
+    def _current_temperature(self) -> float | None:
+        return self._room_temperature
 
-    @property
-    def target_temperature(self) -> float | None:
+    def _target_temperature(self) -> float | None:
         """Return the actual target temperature.
 
         Returns an optimistic value immediately after a write so the UI does not
@@ -271,7 +280,14 @@ class PellematicClimate(ClimateEntity):
                     )
         # Fall back to cached value during initialisation or if hub data is absent
         return self._attr_target_temperature_auto
-    
+
+    if NATIVE_TEMPERATURES:
+        native_current_temperature = property(_current_temperature)
+        native_target_temperature = property(_target_temperature)
+    else:
+        current_temperature = property(_current_temperature)
+        target_temperature = property(_target_temperature)
+
     @property
     def hvac_mode(self) -> HVACMode:
         return self._attr_hvac_mode
