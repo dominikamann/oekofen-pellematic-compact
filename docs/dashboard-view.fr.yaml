@@ -400,7 +400,7 @@ sections:
         const legend = (c, t, ring) => `<span style="display:inline-flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:50%;${ring ? `border:2px solid ${c}` : `background:${c}`}"></span>${t}</span>`;
         return `<div style="text-align:left">
           <div style="display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600"><ha-icon icon="mdi:chart-bell-curve" style="--mdc-icon-size:18px;color:#FF7043"></ha-icon>Courbe de chauffe (déterminée)
-            <span style="margin-left:auto;font-size:11px;padding:2px 8px;border-radius:10px;background:${mix('#42A5F5',15)};color:#42A5F5">${a.status === 'determined' ? `${fmt(a.heating_hours,0)} h de données` : 'apprend …'}</span></div>
+            <span style="margin-left:auto;font-size:11px;padding:2px 8px;border-radius:10px;background:${mix('#42A5F5',15)};color:#42A5F5">${a.status === 'determined' ? `${fmt(a.heating_hours,0)} h de données` : 'apprentissage …'}</span></div>
           <div style="font-size:12px;color:var(--secondary-text-color);margin:2px 0 6px">${info}</div>
           <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">${svg}</svg>
           <div style="display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--secondary-text-color);margin-top:4px">
@@ -450,7 +450,7 @@ sections:
         const tcol = (t) => isNaN(t) ? '#9E9E9E' : t < 35 ? '#42A5F5' : t < 50 ? '#26C6DA' : t < 65 ? '#FFA726' : '#EF5350';
         const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
 
-        const SRC = 'sensor.pellematic_pu1_l_tpo_act', srcName = 'Tampon haut', srcOver = 'Tampon au-dessus de consigne';
+        const SRC = 'sensor.pellematic_pu1_l_tpo_act', srcName = 'Tampon haut', srcOver = 'Tampon au-dessus de la consigne';
         const E = {vl: 'sensor.pellematic_hk1_l_flowtemp_act', vs: 'sensor.pellematic_hk1_l_flowtemp_set', po: SRC, pm: 'sensor.pellematic_pu1_l_tpm_act', out: 'sensor.pellematic_system_l_ambient', rs: 'sensor.pellematic_hk1_l_roomtemp_set', st: 'sensor.pellematic_hk1_l_state', sur: 'sensor.pellematic_hk1_flow_surplus', ty: 'sensor.pellematic_hk1_circuit_type', diag: 'sensor.pellematic_diagnosis'};
         const vl = n(E.vl), vs = n(E.vs), po = n(E.po), pm = n(E.pm), out = n(E.out), rs = n(E.rs);
         const sur = S(E.sur), ty = S(E.ty), hk = S(E.st), dg = S(E.diag);
@@ -469,12 +469,12 @@ sections:
           <div style="font-size:15px;font-weight:700">${v}</div><div style="font-size:10px;color:var(--secondary-text-color)">${sub}</div></div>`;
         const flags = (hk && hk.attributes.flags_text) || [];
         const low = ((dg && dg.attributes.findings) || []).find(f => f.code === 'flow_temperature_low' && /^hk/.test(f.component || ''));
-        const note = idle ? 'La consigne est en hors gel, la comparaison avec le départ ne dit rien pour l’instant.'
+        const note = idle ? 'La consigne est en hors gel, la comparaison avec le départ n’est pas significative.'
           : low ? low.message
           : !isNaN(res) && res < 0 && d < -2 ? `La source est ${fmt(-res,1)} K sous la consigne – le départ ne peut pas atteindre plus que ce qu’elle fournit.`
-          : d < -2 ? 'La source est assez chaude, mais le départ reste en retrait – si cela persiste, de la chaleur se perd en chemin (vanne mélangeuse, pompe, air, sonde de départ).'
-          : mixed ? 'La vanne mélangeuse abaisse le départ depuis la source jusqu’à sa consigne.'
-          : 'Sans vanne mélangeuse, le départ suit la source – un peu au-dessus de la consigne, c’est normal.';
+          : d < -2 ? 'La source est assez chaude, mais le départ reste inférieur – si cela persiste, cela indique une perte de chaleur (vanne de mélange, pompe, air, mesure incorrecte de la sonde de départ).'
+          : mixed ? 'La vanne de mélange régule le départ avec la source pour atteindre la consigne.'
+          : 'Sans vanne de mélange, le départ suit la source – il est normal qu’il soit un peu au-dessus de la consigne.';
         return `<div style="text-align:left">
           <div style="display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600"><ha-icon icon="mdi:pipe" style="--mdc-icon-size:18px;color:${c}"></ha-icon>Contrôle du départ
             <span style="margin-left:auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">${flags.map(f => `<span style="font-size:10px;font-weight:600;padding:2px 7px;border-radius:9px;background:${mix('#26C6DA',16)};color:#26C6DA">${f}</span>`).join('')}</span></div>
@@ -627,7 +627,7 @@ sections:
           <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
             <div style="font-size:28px;font-weight:700;letter-spacing:-.6px">${fmt(lvl,0)}<span style="font-size:14px;opacity:.55;margin-left:3px">kg</span>
               ${isNaN(max) ? '' : `<span style="font-size:13px;font-weight:500;color:var(--secondary-text-color)"> sur ${fmt(max,0)} kg</span>`}</div>
-            <div style="font-size:13px;color:${c};font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${isNaN(days) ? '&nbsp;' : `suffit env. ${days} jours jusqu’à l’alerte`}</div>
+            <div style="font-size:13px;color:${c};font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${isNaN(days) ? '&nbsp;' : `délai d’env. ${days} jours jusqu’à l’alerte`}</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin-top:4px;font-size:12px;color:var(--secondary-text-color)">
               <div>Aujourd’hui<br><b style="font-size:15px;color:var(--primary-text-color)">${fmt(today,0)} kg</b>${isNaN(cost) ? '' : ' · ' + cost.toLocaleString('fr-FR', { style: 'currency', currency: hass.config.currency || 'EUR' })}</div>
               <div>Hier<br><b style="font-size:15px;color:var(--primary-text-color)">${fmt(yest,0)} kg</b></div>
@@ -762,7 +762,7 @@ sections:
         const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
 
         const d = S('sensor.pellematic_diagnosis'); const st = d ? d.state : 'unknown';
-        const map = {ok:['Tout va bien','#66BB6A','mdi:check-circle'], learning:['Apprend les valeurs normales','#42A5F5','mdi:school'], notice:['Remarque','#FFCA28','mdi:information'], inefficient:['Inefficace','#FFA726','mdi:speedometer-slow'], cleaning_soon:['Nettoyage bientôt','#FFA726','mdi:broom'], maintenance_due:['Entretien requis','#FFA726','mdi:wrench-clock'], cleaning_due:['Nettoyage requis','#EF5350','mdi:broom'], warning:['Avertissement','#EF5350','mdi:alert'], fault:['Défaut','#EF5350','mdi:alert-octagon']};
+        const map = {ok:['Fonctionnement nominal','#66BB6A','mdi:check-circle'], learning:['Apprentissage des valeurs normales','#42A5F5','mdi:school'], notice:['Remarque','#FFCA28','mdi:information'], inefficient:['Inefficace','#FFA726','mdi:speedometer-slow'], cleaning_soon:['Nettoyage à prévoir','#FFA726','mdi:broom'], maintenance_due:['Entretien à effectuer','#FFA726','mdi:wrench-clock'], cleaning_due:['Nettoyage requis','#EF5350','mdi:broom'], warning:['Avertissement','#EF5350','mdi:alert'], fault:['Défaut','#EF5350','mdi:alert-octagon']};
         const [label, c, ic] = map[st] || ['Inconnu', '#9E9E9E', 'mdi:help-circle'];
         const msgs = (d && d.attributes.messages) || [];
         const ign = S('sensor.pellematic_pe1_ignition_time'), fg = S('sensor.pellematic_pe1_flue_gas_index'), fl = S('sensor.pellematic_pe1_full_load_hours_since_maintenance');
@@ -782,13 +782,13 @@ sections:
         return `<div style="text-align:left">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
             <div style="width:38px;height:38px;border-radius:12px;background:${mix(c,18)};display:flex;align-items:center;justify-content:center"><ha-icon icon="${ic}" style="--mdc-icon-size:22px;color:${c}"></ha-icon></div>
-            <div><div style="font-size:16px;font-weight:700;color:${c}">${label}</div><div style="font-size:12px;color:var(--secondary-text-color)">Diagnostic & alerte précoce</div></div></div>
+            <div><div style="font-size:16px;font-weight:700;color:${c}">${label}</div><div style="font-size:12px;color:var(--secondary-text-color)">Diagnostic & alerte anticipée</div></div></div>
           ${msgs.length ? `<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px">${msgs.map(m => `<div style="display:flex;gap:8px;align-items:flex-start;font-size:13px;padding:8px 10px;border-radius:10px;background:${mix(c,10)}"><ha-icon icon="mdi:chevron-right" style="--mdc-icon-size:16px;color:${c}"></ha-icon><span>${m}</span></div>`).join('')}</div>` : ''}
           <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px">
-            ${kpi('mdi:fan', 'Indice d’extraction', fmt(fgv,0) + ' %', fg && fg.attributes.learning_progress < 100 ? `apprend ${fmt(fg.attributes.learning_progress,0)} %` : '100 % = normal', fgCol)}
+            ${kpi('mdi:fan', 'Indice d’extraction', fmt(fgv,0) + ' %', fg && fg.attributes.learning_progress < 100 ? `apprentissage ${fmt(fg.attributes.learning_progress,0)} %` : '100 % = normal', fgCol)}
             ${kpi('mdi:fire-circle', 'Allumage', fmt(parseFloat(ign && ign.state),1) + ' min', ia.average ? `Ø ${fmt(ia.average,1)} · normal ${fmt(ia.reference,1)}` : '', ignCol)}
             ${kpi('mdi:restart', 'Démarrages / jour', fmt(n('sensor.pellematic_pe1_burner_starts_per_day'),1), `${fmt(n('sensor.pellematic_pe1_burner_runtime_per_start'),0)} min par démarrage`)}
-            ${kpi('mdi:wrench-clock', 'Depuis entretien', fmt(parseFloat(fl && fl.state),0) + ' h', fl && fl.attributes.days != null ? `Pleine charge · ${fl.attributes.days} jours` : 'Pleine charge')}
+            ${kpi('mdi:wrench-clock', 'Depuis l’entretien', fmt(parseFloat(fl && fl.state),0) + ' h', fl && fl.attributes.days != null ? `Pleine charge · ${fl.attributes.days} jours` : 'Pleine charge')}
             ${kpi('mdi:counter', 'Brûleur total', fmt(n('sensor.pellematic_pe1_l_runtime'),0) + ' h', `${fmt(n('sensor.pellematic_pe1_l_starts'),0)} démarrages`)}
             ${kpi('mdi:message-alert-outline', 'Messages', fmt(n('sensor.pellematic_message_count'),0), n('sensor.pellematic_system_l_errors') > 0 ? 'Erreur active' : 'aucune erreur active')}
             ${logTiles}
@@ -1206,7 +1206,7 @@ sections:
       entity: switch.pellematic_dashboard_controls
       state: 'on'
     entity: select.pellematic_hk1_oekomode
-    name: Mode éco circuit de chauffage
+    name: Mode écologique circuit de chauffage
     grid_options:
       columns: 12
     features_position: bottom
@@ -1231,4 +1231,4 @@ sections:
       target:
         entity_id: button.pellematic_pe1_maintenance_done
       confirmation:
-        text: Vraiment marquer l’entretien ou le nettoyage comme effectué ? Le compteur d’entretien repart alors de zéro et la valeur normale du ventilateur d’extraction est réapprise.
+        text: Confirmez-vous que l’entretien ou le nettoyage ont été effectués ? Le compteur d’entretien sera alors réinitialisé et la valeur normale du ventilateur d’extraction sera réévaluée.
