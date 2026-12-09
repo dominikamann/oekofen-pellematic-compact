@@ -94,3 +94,17 @@ def test_on_a_home_assistant_with_the_new_names_only_those_are_used():
             assert not {"_attr_current_temperature", "_attr_target_temperature"} & set(vars(entity))
     finally:
         importlib.reload(module)
+
+
+def test_config_flow_declares_no_connection_class():
+    """CONN_CLASS_* is deprecated and goes in Home Assistant 2027.5; manifest.json has iot_class."""
+    import json
+    from pathlib import Path
+
+    from custom_components.oekofen_pellematic_compact import config_flow
+
+    assert "CONNECTION_CLASS" not in vars(config_flow.OekofenPellematicCompactConfigFlow)
+    source = Path(config_flow.__file__).read_text(encoding="utf-8")
+    assert "CONN_CLASS" not in source
+    manifest = json.loads((Path(config_flow.__file__).parent / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["iot_class"] == "local_polling"
