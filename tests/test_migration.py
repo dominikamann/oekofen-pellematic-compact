@@ -139,11 +139,8 @@ async def test_check_and_warn_german_entities(mock_hass):
             assert len(warnings) >= 1
             assert any("kesseltemperatur" in w.lower() for w in warnings)
             
-            # Should create notification via services.async_call
-            mock_async_call.assert_called_once()
-            call_args = mock_async_call.call_args
-            assert call_args[0][0] == "persistent_notification"
-            assert call_args[0][1] == "create"
+            # The list is for the log: no notification about a normal state
+            mock_async_call.assert_not_called()
 
 
 @pytest.mark.asyncio

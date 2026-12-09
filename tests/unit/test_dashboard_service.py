@@ -510,3 +510,23 @@ async def test_an_installation_that_is_not_loaded_is_told(hass, enable_custom_in
     for data in ({}, {"pin": "4711"}, {"remove_pin": True}):
         with pytest.raises(ServiceValidationError, match="not loaded"):
             await _generate(hass, **data)
+
+
+async def test_no_notification_about_entity_ids_and_an_old_one_is_taken_away(hass, enable_custom_integrations):
+    """Up to v4.8.1 a notification warned about entity IDs in the boiler's language (issue #229)."""
+    from homeassistant.components import persistent_notification
+
+    persistent_notification.async_create(hass, "old warning", "Ökofen Pellematic Entity Warning", "oekofen_entity_warning_Pellematic")
+    persistent_notification.async_create(hass, "something else", "Other", "unrelated")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=2,
+        data={"host": "http://192.0.2.1:4321/pw/all", "name": "Pellematic", CONF_CHARSET: "utf-8", CONF_API_SUFFIX: "?", CONF_OLD_FIRMWARE: False, "migration_notification_shown": True},
+    )
+    entry.add_to_hass(hass)
+    with patch(FETCH, return_value=load_fixture("api_response_base_da.json")):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.data["entity_id_warning_shown"] is True
+    shown = persistent_notification._async_get_or_create_notifications(hass)
+    assert "oekofen_entity_warning_Pellematic" not in shown and "unrelated" in shown

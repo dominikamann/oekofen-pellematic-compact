@@ -21,6 +21,11 @@ MIGRATION_FROM_VERSION = "4.0.0"
 MIGRATION_MARKER = "migrated_entity_ids"
 # Keys stored in config entry data to suppress repeated notifications
 ENTITY_WARNING_SHOWN_KEY = "entity_id_warning_shown"
+
+
+def entity_warning_notification_id(hub_name: str) -> str:
+    """ID of the notification versions up to 4.8.1 created; still needed to take it away."""
+    return f"oekofen_entity_warning_{hub_name}"
 MIGRATION_NOTIFICATION_SHOWN_KEY = "migration_notification_shown"
 
 
@@ -195,10 +200,12 @@ async def async_check_and_warn_entity_changes(
     entry_id: str,
     hub_name: str,
 ) -> List[str]:
-    """Check for potential entity ID changes and warn the user.
-    
-    This function compares the current entity registry with expected entity IDs
-    based on the API data and warns about discrepancies.
+    """List the entity IDs that contain words in the language of the boiler.
+
+    Such IDs are the normal case: Home Assistant derives an entity ID from the
+    entity's name, and the name carries the text the boiler reports. Once
+    created they stay as they are. The list is for the log only; up to v4.8.1
+    it also went into a notification that read like a warning.
     
     Args:
         hass: Home Assistant instance
@@ -239,35 +246,10 @@ async def async_check_and_warn_entity_changes(
                 # "temperatur" is also the start of the English "temperature"
                 if re.search(rf"{re.escape(word)}(?!e)", entity_id_lower):
                     warnings.append(
-                        f"Entity {entity.entity_id} contains translated text ('{word}'). "
-                        f"This may cause issues if the system language changes."
+                        f"Entity {entity.entity_id} contains translated text ('{word}')."
                     )
                     break
     
-    # If there are warnings, create a notification
-    if warnings and len(warnings) > 0:
-        # Limit to first 5 warnings to avoid overwhelming notification
-        warning_text = "\n".join(f"- {w}" for w in warnings[:5])
-        if len(warnings) > 5:
-            warning_text += f"\n\n...and {len(warnings) - 5} more warnings (check logs for details)"
-        
-        try:
-            await hass.services.async_call(
-                "persistent_notification",
-                "create",
-                {
-                    "message": f"**Ökofen Pellematic: Entity ID Warning**\n\n"
-                               f"Some entity IDs contain translated text which may cause issues:\n\n"
-                               f"{warning_text}\n\n"
-                               f"These entities will continue working, but consider renaming them to use standardized IDs.\n\n"
-                               f"See the [Migration Guide](https://github.com/dominikamann/oekofen-pellematic-compact/blob/main/MIGRATION_GUIDE.md) for more information.",
-                    "title": "Ökofen Pellematic Entity Warning",
-                    "notification_id": f"oekofen_entity_warning_{hub_name}",
-                },
-            )
-        except Exception as e:
-            _LOGGER.debug("Could not create entity warning notification: %s", e)
-
     return warnings
 
 

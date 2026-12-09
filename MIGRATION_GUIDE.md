@@ -81,18 +81,17 @@ In the log it looks like this:
 [oekofen_pellematic_compact] Entity ID migration completed for Pellematic: 12 entities preserved
 ```
 
-## The note about translated words in entity IDs
+## Words of the boiler's language in entity IDs
 
-Once per installation the integration writes a note to the log, and shows a notification, when
-entity IDs contain words in the language of the boiler:
+Entity IDs such as `sensor.pellematic_pellematic_1_kesseltemperatur` are the normal case for an
+installation whose Touch reports German or French texts, and **nothing has to be done**. They
+are specific to your installation: an automation or dashboard copied from someone else needs
+your IDs.
 
-```
-Entity sensor.pellematic_pellematic_1_kesseltemperatur contains translated text ('kesseltemperatur').
-```
-
-This is the normal case for an installation whose Touch reports German or French texts, and
-**nothing has to be done**. The note only tells you that these IDs are specific to your
-installation: an automation or dashboard copied from someone else will need your IDs.
+Versions up to 4.8.1 showed a notification "Entity ID Warning" about such IDs once per
+installation, which read like a problem and also listed English IDs containing "temperature".
+Since 4.8.2 there is no such notification; an existing one is removed at the next start. The
+integration only writes one line to the log.
 
 ## Renaming entities
 
@@ -161,6 +160,7 @@ from the entity registry and add it again; the entities then get the IDs of a ne
 
 | Version | Change |
 |---------|--------|
+| 4.8.2 | No more notification about words of the boiler's language in entity IDs |
 | 4.8.0 | The dashboard action finds entities by their unique ID, whatever their entity ID |
 | 4.0.8 | Automatic one-time migration that keeps the entity IDs of older versions |
 | 4.0.0 | Unique IDs built from Ökofen's component names and keys |
