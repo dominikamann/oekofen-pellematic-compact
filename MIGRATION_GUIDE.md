@@ -90,8 +90,8 @@ your IDs.
 
 Versions up to 4.8.1 showed a notification "Entity ID Warning" about such IDs once per
 installation, which read like a problem and also listed English IDs containing "temperature".
-Since 4.8.2 there is no such notification; an existing one is removed at the next start. The
-integration only writes one line to the log.
+Since 4.8.2 there is no such notification. The integration only notes the number of such IDs
+in the log, once per installation and at info level.
 
 ## Renaming entities
 

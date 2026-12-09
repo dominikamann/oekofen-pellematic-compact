@@ -148,7 +148,8 @@ async def test_check_and_warn_french_entities(mock_hass):
     """Test detection of French entity IDs."""
     # Create entity with French name
     french_entity = Mock()
-    french_entity.entity_id = "sensor.pellematic_circuit_1_température"
+    # as Home Assistant writes it: an entity ID never carries an accent
+    french_entity.entity_id = "sensor.pellematic_heating_circuit_1_mode_chauffage"
     french_entity.domain = "sensor"
     
     # Return actual list
@@ -169,7 +170,7 @@ async def test_check_and_warn_french_entities(mock_hass):
             
             # Should detect French entity
             assert len(warnings) >= 1
-            assert any("température" in w.lower() for w in warnings)
+            assert any("chauffage" in w.lower() for w in warnings)
 
 
 @pytest.mark.asyncio
