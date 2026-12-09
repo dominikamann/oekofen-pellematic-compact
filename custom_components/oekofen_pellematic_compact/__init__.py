@@ -20,7 +20,7 @@ from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
-from .migration import async_migrate_entity_ids, async_check_and_warn_entity_changes, ENTITY_WARNING_SHOWN_KEY, MIGRATION_NOTIFICATION_SHOWN_KEY
+from .migration import async_migrate_entity_ids, async_check_and_warn_entity_changes, entity_warning_notification_id, ENTITY_WARNING_SHOWN_KEY, MIGRATION_NOTIFICATION_SHOWN_KEY
 from .const import (
     CONF_CHARSET,
     DEFAULT_CHARSET,
@@ -618,14 +618,29 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     if not entry.data.get(ENTITY_WARNING_SHOWN_KEY, False):
         try:
-            warnings = await async_check_and_warn_entity_changes(hass, entry.entry_id, name)
-            for warning in warnings:
-                _LOGGER.warning(warning)
+            found = await async_check_and_warn_entity_changes(hass, entry.entry_id, name)
+            if found:
+                _LOGGER.info(
+                    "%s: %d entity IDs contain words in the language of the boiler. That is normal "
+                    "and needs no action; the IDs stay as they are. Details at debug level.",
+                    name, len(found),
+                )
+            for line in found:
+                _LOGGER.debug(line)
         except Exception as e:
             _LOGGER.debug("Entity ID check failed (non-critical): %s", e)
         flags_to_persist[ENTITY_WARNING_SHOWN_KEY] = True
     else:
-        _LOGGER.debug("Entity ID warning check already completed for %s, skipping", name)
+        _LOGGER.debug("Entity ID check already completed for %s, skipping", name)
+
+    # Versions up to 4.8.1 put that list into a notification that read like a
+    # warning about a normal state. Take it away where it is still shown.
+    try:
+        from homeassistant.components import persistent_notification
+
+        persistent_notification.async_dismiss(hass, entity_warning_notification_id(name))
+    except Exception as e:  # noqa: BLE001 - never worth failing the setup
+        _LOGGER.debug("Could not dismiss the old entity ID notification: %s", e)
 
     if flags_to_persist:
         hass.config_entries.async_update_entry(
