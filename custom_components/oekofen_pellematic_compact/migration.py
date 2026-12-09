@@ -231,20 +231,15 @@ async def async_check_and_warn_entity_changes(
             # Check if entity_id contains translated words (common issue)
             entity_id_lower = entity.entity_id.lower()
             
-            # German words that shouldn't be in entity IDs
-            german_indicators = [
-                "kesseltemperatur", "temperatur", "raumtemperatur",
-                "außentemperatur", "betriebsart", "warmwasser"
-            ]
-            
-            # French words that are NOT also common English words
-            french_indicators = [
-                "température", "chauffage"
-            ]
-            
-            for word in german_indicators + french_indicators:
-                # "temperatur" is also the start of the English "temperature"
-                if re.search(rf"{re.escape(word)}(?!e)", entity_id_lower):
+            # Words of the boiler's language, as they appear in an entity ID
+            # (Home Assistant turns "ß" into "ss" and drops accents).
+            # "temperatur" is also the start of the English "temperature".
+            indicators = (r"temperatur(?!e)", "betriebsart", "warmwasser", "chauffage")
+
+            for pattern in indicators:
+                found = re.search(pattern, entity_id_lower)
+                if found:
+                    word = found.group(0)
                     warnings.append(
                         f"Entity {entity.entity_id} contains translated text ('{word}')."
                     )
