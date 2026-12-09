@@ -139,11 +139,12 @@ def components(entities: Iterable[str]) -> dict[str, list[int]]:
 
 
 def with_key_variants(entities: Mapping[str, str]) -> dict[str, str]:
-    """The entities, also under the key the template uses where firmware names a value differently."""
+    """The entities, also under the key the template uses where firmware names a value of a boiler differently."""
     result = dict(entities)
     for canonical, entity_id in entities.items():
         for template_key, other_key in KEY_VARIANTS.items():
-            if canonical.endswith("_" + other_key) and _COMPONENT.match(canonical.split(f".{REFERENCE_NAME}_", 1)[-1]):
+            rest = canonical.split(f".{REFERENCE_NAME}_", 1)[-1]
+            if re.fullmatch(rf"pe\d+_{re.escape(other_key)}", rest):
                 result.setdefault(canonical[: -len(other_key)] + template_key, entity_id)
     return result
 
