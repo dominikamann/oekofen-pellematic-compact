@@ -7,9 +7,10 @@ The integration exposes the raw sensors needed to derive your own values — for
 > them from the texts your boiler reports (see [Entity IDs](../MIGRATION_GUIDE.md#entity-ids-of-a-new-installation)). Look them up under **Settings → Devices & services →
 > Ökofen Pellematic & GreenFOX → Entities** and replace them.
 
-> **Two names for the daily figures.** Depending on the firmware, the boiler reports today's and
-> yesterday's consumption as `storage_fill_today` / `storage_fill_yesterday` or as
-> `L_pellets_today` / `L_pellets_yesterday` (firmware 4.04b, for example). Use the one your
+> **Two names for the pellet figures.** Depending on the firmware, the boiler reports today's and
+> yesterday's consumption and the hopper as `storage_fill_today` / `storage_fill_yesterday` /
+> `L_storage_popper` or as `L_pellets_today` / `L_pellets_yesterday` / `L_storage_hopper`
+> (firmware 4.04b, for example). The examples below use the first names; use the ones your
 > installation has.
 
 ## Converting kg of pellets to m³ of natural gas (equivalent energy)

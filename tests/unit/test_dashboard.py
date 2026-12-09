@@ -661,10 +661,14 @@ def test_firmware_that_names_the_pellet_figures_differently():
         "sensor.pellematic_pe1_storage_fill_today": "sensor.b",
         "sensor.pellematic_pe1_l_pellets_today": "sensor.c",
         "sensor.pellematic_hk1_l_storage_hopper_x": "sensor.d",
+        "sensor.pellematic_system_l_pellets_today": "sensor.e",
+        "sensor.pellematic_hk1_l_pellets_yesterday": "sensor.f",
+        "sensor.pellematic_pe1_x_l_pellets_today": "sensor.g",
+        "sensor.pellematic_pe1_xl_pellets_yesterday": "sensor.h",
     })
     assert mapped["sensor.pellematic_pe2_storage_fill_today"] == "sensor.a"
     assert mapped["sensor.pellematic_pe1_storage_fill_today"] == "sensor.b"  # the template's own key wins
-    assert len(mapped) == 5
+    assert len(mapped) == 9  # only boilers, only the whole key
 
 
 @pytest.mark.parametrize("fixture", FIXTURES)
