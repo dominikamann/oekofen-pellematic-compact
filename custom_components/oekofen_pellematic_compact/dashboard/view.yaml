@@ -1546,7 +1546,7 @@ sections:
     x_each: pe
     name: ⟦Wartung / Reinigung erledigt⟧⟪pe⟫
     icon: mdi:wrench-check
-    state_content: last_changed
+    state_content: state
     grid_options:
       columns: 12
     tap_action:

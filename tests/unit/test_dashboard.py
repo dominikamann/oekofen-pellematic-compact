@@ -634,3 +634,10 @@ def test_with_a_pin_the_controls_also_need_the_lock_open():
 def test_without_a_pin_there_is_no_lock_anywhere():
     text = dashboard.to_yaml(dashboard.generate(_entities(REFERENCE_FIXTURE)))
     assert "lock." not in text and "lock-commands" not in text and "mdi:lock" not in text and "PIN" not in text
+
+
+def test_maintenance_tile_shows_when_it_was_pressed():
+    """Issue #230: `last_changed` is the last restart; the state of a button is its last press."""
+    view = dashboard.generate(_entities(REFERENCE_FIXTURE))
+    tile = [card for card in _section(view, "Bedienung") if card.get("entity", "").startswith("button.")][0]
+    assert tile["state_content"] == "state"

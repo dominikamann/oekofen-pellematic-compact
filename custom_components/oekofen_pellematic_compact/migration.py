@@ -236,7 +236,8 @@ async def async_check_and_warn_entity_changes(
             ]
             
             for word in german_indicators + french_indicators:
-                if word in entity_id_lower:
+                # "temperatur" is also the start of the English "temperature"
+                if re.search(rf"{re.escape(word)}(?!e)", entity_id_lower):
                     warnings.append(
                         f"Entity {entity.entity_id} contains translated text ('{word}'). "
                         f"This may cause issues if the system language changes."

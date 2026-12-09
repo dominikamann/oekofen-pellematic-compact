@@ -234,3 +234,29 @@ def test_old_pattern_matching():
     climate_pattern = next(p for p in patterns if p[0] == "climate")
     assert re.match(climate_pattern[1], "climate.pellematic_heating_circuit_1_climate")
     assert not re.match(climate_pattern[1], "climate.pellematic_hk1_climate")
+
+
+@pytest.mark.asyncio
+async def test_english_temperature_is_no_translated_text(mock_hass):
+    """Issue #229: "temperatur" is also the start of the English "temperature"."""
+    def entity(entity_id):
+        item = Mock()
+        item.entity_id = entity_id
+        item.domain = entity_id.split(".")[0]
+        return item
+
+    english = ["sensor.pellematic_outside_temperature", "sensor.pellematic_heating_circuit_1_flow_temperature", "sensor.pellematic_temperatures"]
+    german = ["sensor.pellematic_heating_circuit_1_komforttemperatur", "sensor.pellematic_pellematic_1_kesseltemperatur", "sensor.pellematic_aussentemperatur_2", "sensor.pellematic_temperatur"]
+    mock_hass.services.async_call = AsyncMock()
+    with patch("custom_components.oekofen_pellematic_compact.migration.er.async_get", return_value=Mock()):
+        with patch(
+            "custom_components.oekofen_pellematic_compact.migration.er.async_entries_for_config_entry",
+            return_value=[entity(e) for e in english + german],
+        ):
+            warnings = await async_check_and_warn_entity_changes(mock_hass, "test_entry", "test_hub")
+    text = "\n".join(warnings)
+    assert len(warnings) == len(german)
+    for entity_id in german:
+        assert entity_id in text
+    for entity_id in english:
+        assert entity_id not in text

@@ -1222,7 +1222,7 @@ sections:
     entity: button.pellematic_pe1_maintenance_done
     name: Entretien / nettoyage effectué
     icon: mdi:wrench-check
-    state_content: last_changed
+    state_content: state
     grid_options:
       columns: 12
     tap_action:
