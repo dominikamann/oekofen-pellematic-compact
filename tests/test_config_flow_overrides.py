@@ -380,3 +380,17 @@ async def test_reconfigure_notifications_with_host_change_still_probes():
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+def test_config_flow_declares_no_connection_class():
+    """CONN_CLASS_* is deprecated and goes in Home Assistant 2027.5; manifest.json has iot_class."""
+    import json
+    from pathlib import Path
+
+    from custom_components.oekofen_pellematic_compact import config_flow
+
+    assert "CONNECTION_CLASS" not in vars(config_flow.OekofenPellematicCompactConfigFlow)
+    source = Path(config_flow.__file__).read_text(encoding="utf-8")
+    assert "CONN_CLASS" not in source
+    manifest = json.loads((Path(config_flow.__file__).parent / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["iot_class"] == "local_polling"
