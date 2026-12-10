@@ -1231,4 +1231,4 @@ sections:
       target:
         entity_id: button.pellematic_pe1_maintenance_done
       confirmation:
-        text: Really mark maintenance or cleaning as done? The maintenance counter then restarts and the normal value of the flue-gas fan is learnt again.
+        text: Really mark maintenance or cleaning as done? The maintenance counter restarts, the ignition learns its reference again and the counted ignition failures are cleared. The normal value of the flue-gas fan stays.

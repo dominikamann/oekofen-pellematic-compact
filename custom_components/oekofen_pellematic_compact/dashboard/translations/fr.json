@@ -117,7 +117,7 @@
   "Warnung": "Avertissement",
   "Warnung bei": "Alerte à",
   "Wartung / Reinigung erledigt": "Entretien / nettoyage effectué",
-  "Wartung bzw. Reinigung wirklich als erledigt markieren? Der Wartungszähler startet dann neu und der Saugzug-Normalwert wird neu gelernt.": "Confirmez-vous que l’entretien ou le nettoyage ont été effectués ? Le compteur d’entretien sera alors réinitialisé et la valeur normale du ventilateur d’extraction sera réévaluée.",
+  "Wartung bzw. Reinigung wirklich als erledigt markieren? Der Wartungszähler startet neu, die Zündung lernt ihren Vergleichswert neu und die gezählten Fehlzündungen werden gelöscht. Der Saugzug-Normalwert bleibt.": "Confirmez-vous que l’entretien ou le nettoyage ont été effectués ? Le compteur d’entretien sera réinitialisé, l’allumage réapprendra sa valeur de référence et les échecs d’allumage comptés seront effacés. La valeur normale du ventilateur d’extraction est conservée.",
   "Wartung fällig": "Entretien à effectuer",
   "Wärmeerzeuger aus": "Générateurs à l’arrêt",
   "Wärmepumpe": "Pompe à chaleur (PAC)",

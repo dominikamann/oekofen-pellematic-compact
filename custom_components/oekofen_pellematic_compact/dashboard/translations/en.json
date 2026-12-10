@@ -117,7 +117,7 @@
   "Warnung": "Warning",
   "Warnung bei": "Warning at",
   "Wartung / Reinigung erledigt": "Maintenance / cleaning done",
-  "Wartung bzw. Reinigung wirklich als erledigt markieren? Der Wartungszähler startet dann neu und der Saugzug-Normalwert wird neu gelernt.": "Really mark maintenance or cleaning as done? The maintenance counter then restarts and the normal value of the flue-gas fan is learnt again.",
+  "Wartung bzw. Reinigung wirklich als erledigt markieren? Der Wartungszähler startet neu, die Zündung lernt ihren Vergleichswert neu und die gezählten Fehlzündungen werden gelöscht. Der Saugzug-Normalwert bleibt.": "Really mark maintenance or cleaning as done? The maintenance counter restarts, the ignition learns its reference again and the counted ignition failures are cleared. The normal value of the flue-gas fan stays.",
   "Wartung fällig": "Maintenance due",
   "Wärmeerzeuger aus": "Heat sources off",
   "Wärmepumpe": "Heat pump",
