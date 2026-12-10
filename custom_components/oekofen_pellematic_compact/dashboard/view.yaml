@@ -1066,19 +1066,6 @@ sections:
       apex_config:
         title:
           text: °C
-    - id: out
-      x_if: sensor.pellematic_system_l_ambient
-      min: ~0
-      max: ~10
-      decimals: 0
-      apex_config:
-        title:
-          text: ⟦Außen⟧ °C
-          style:
-            color: '#90A4AE'
-        labels:
-          style:
-            colors: '#90A4AE'
     - id: m
       x_if: sensor.pellematic_pe1_l_modulation
       opposite: true
@@ -1187,7 +1174,7 @@ sections:
         duration: 15min
       show:
         legend_value: true
-      yaxis_id: out
+      yaxis_id: t
     grid_options:
       columns: full
   - type: custom:apexcharts-card
