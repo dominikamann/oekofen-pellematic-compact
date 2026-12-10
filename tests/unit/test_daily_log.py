@@ -754,6 +754,28 @@ def test_no_ash_entity_without_the_ash_column():
     assert "sensor.pellematic_pe1_suctions_yesterday" in _entities(diagnosis)
 
 
+def test_a_pellematic_32_kw_with_four_circuits():
+    """Discussion #218: Pellematic 32 kW, Touch V4.04b, German, suction system, no ash box.
+
+    The widest log so far (four heating circuits, buffer, hot water, two
+    feed pumps before the boiler's columns). No ash box, no hopper and no
+    store set up: those columns stay constant, the ash at 0.
+    """
+    text = (Path(__file__).parent.parent / "fixtures" / "log_pellematic32_v404b_2026_12_09.csv").read_bytes()
+    columns, rows = parse(text.decode("iso-8859-1"))
+    assert boilers(columns) == ["pe1"]
+
+    summary = summarize(columns, rows, "pe1")
+    assert summary["date"] == "2026-12-09"
+    assert summary["ignitions"] == 7 and summary["ignitions_failed"] == 0
+    assert summary["ignition_minutes"] == [6, 4, 4, 3, 4, 4, 9]
+    assert summary["igniter_minutes"] == 34 and summary["burn_minutes"] == 846
+    assert summary["suctions"] == 3 and summary["suction_times"] == ["07:01", "14:33", "23:01"]
+    assert summary["suction_longest"] == 5
+    assert summary["cleanings"] == 2
+    assert summary["ash_kg"] == 0.0
+
+
 def test_a_compact_with_the_ash_measurement_off():
     """Discussion #218: a Pellematic Compact on V4.02b, German, suction system.
 
