@@ -18,7 +18,7 @@ A community integration that brings your **Ökofen** heating into **Home Assista
 - 🩺 **Diagnostics & Predictive Warnings** - detects fouling, due maintenance, ignition problems, short cycling and more *before* the heater fails, with entities and events made for automations ([details](#-diagnostics--predictive-warnings))
 - 📊 **Dashboard** *(experimental generator)* - generated for your installation and language: heating curve, flow check, pellet range and diagnostics ([details](#-dashboard-example))
 - 🌍 **Multilingual** - entity names in German, English and French
-- ✨ **More values** - about 90 extra values (heating curve, burner settings, ash level) with no firmware change ([details](#more-values-heating-curve-burner-settings-ash-level))
+- ✨ **More values** - about 90 extra values (heating curve, burner settings, live ash level) with no firmware change ([details](#more-values-heating-curve-burner-settings-ash-level))
 
 > This is a community project. It uses the JSON interface Ökofen provides, but it is not developed or supported by Ökofen.
 
@@ -116,6 +116,12 @@ nearly goes out, short cycling, a flow that does not reach its set point, an out
 every boiler message. Each finding comes with a status, the reason and what to check, as
 entities, persistent notifications and events for your own automations.
 
+Once a day it also reads the boiler's own log of the day before, which holds what the regular
+values leave out: the pellet suction runs, every ignition with its length, the minutes the
+igniter was on and the ash the boiler counts in its ash box (if the ash measurement is switched
+on at the Touch). Older firmware such as V3.00b, which does not offer that log on the JSON
+interface, is read from the Touch's own web server.
+
 **[Everything about the checks, entities, notifications and automation examples → docs/diagnostics.md](docs/diagnostics.md)**
 
 ## 📊 Dashboard example
@@ -139,8 +145,8 @@ Setup and details: **[docs/dashboard.md](docs/dashboard.md)**
 ## More values: heating curve, burner settings, ash level
 
 A `json.properties` file on a USB stick in the Pelletronic Touch adds about **90 values** the
-standard interface leaves out (heating curve, burner settings, ash level), with no firmware
-change. Use **read-only `L_` keys only**: other keys become writable over the network.
+standard interface leaves out (heating curve, burner settings, the ash level live instead of once
+a day from the daily log), with no firmware change. Use **read-only `L_` keys only**: other keys become writable over the network.
 Setup and details: **[docs/more-values.md](docs/more-values.md)**
 
 ## Entity names and language
@@ -148,7 +154,9 @@ Setup and details: **[docs/more-values.md](docs/more-values.md)**
 Entity names combine a **component prefix** (e.g. "Heating Circuit", "Hot Water") with the
 field label reported by the boiler's API. The prefix is localized to your Home Assistant UI
 language (English, German and French are shipped); the field label comes from the boiler in
-its own configured language. If you change the Home Assistant language, reload the
+its own configured language. Older firmware that reports bare values without metadata sends no
+labels; there the field part of the name is the raw API key (e.g. `L_temp_act`), which you can
+rename in Home Assistant. If you change the Home Assistant language, reload the
 integration entry for the prefixes to update. Entity IDs never change — only display names.
 
 ## Changing the URL or password
