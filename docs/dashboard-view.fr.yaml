@@ -76,7 +76,7 @@ sections:
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:10px">
             ${tt('mdi:water-boiler', 'sensor.pellematic_pe1_l_temp_act', 'Chaudière', n('sensor.pellematic_pe1_l_temp_set') > 10 ? set('sensor.pellematic_pe1_l_temp_set') : 'pas de demande')}
-            ${tt('mdi:storage-tank', 'sensor.pellematic_pu1_l_tpo_act', 'Ballon tampon', also('Milieu', 'sensor.pellematic_pu1_l_tpm_act'))}
+            ${tt('mdi:storage-tank', 'sensor.pellematic_pu1_l_tpo_act', 'Ballon tampon', also('Mi-hauteur', 'sensor.pellematic_pu1_l_tpm_act'))}
             ${tt('mdi:radiator', 'sensor.pellematic_hk1_l_flowtemp_act', 'Départ', set('sensor.pellematic_hk1_l_flowtemp_set'))}
             ${tt('mdi:shower-head', 'sensor.pellematic_ww1_l_ontemp_act', 'ECS', set('number.pellematic_ww1_temp_max_set'))}
             ${tt('mdi:sun-thermometer-outline', 'sensor.pellematic_system_l_ambient', 'Extérieur', 'Sonde extérieure', '#42A5F5', 0)}
@@ -201,7 +201,7 @@ sections:
         const pump = n('sensor.pellematic_pu1_l_pump');
         const tank = `<div style="display:flex;gap:10px;align-items:center;margin-bottom:6px">
           <div style="width:30px;height:64px;border-radius:10px;background:linear-gradient(180deg, ${tcol(po)}, ${tcol(pm)} 60%, #42A5F5);opacity:.85;box-shadow:inset 0 0 0 1px var(--divider-color)"></div>
-          <div style="font-size:12px;line-height:1.7;color:var(--secondary-text-color)">haut <b style="font-size:16px;color:var(--primary-text-color)">${fmt(po)}°</b>${isNaN(pm) ? '' : `<br>milieu <b style="font-size:16px;color:var(--primary-text-color)">${fmt(pm)}°</b>`}</div></div>`;
+          <div style="font-size:12px;line-height:1.7;color:var(--secondary-text-color)">haut <b style="font-size:16px;color:var(--primary-text-color)">${fmt(po)}°</b>${isNaN(pm) ? '' : `<br>mi-hauteur <b style="font-size:16px;color:var(--primary-text-color)">${fmt(pm)}°</b>`}</div></div>`;
         return `<div style="text-align:left">${head('mdi:storage-tank', 'Ballon tampon', tcol(po), pump > 0 ? badge(`Pompe ${fmt(pump,0)} %`, '#26C6DA', true) : '')}
           ${tank}
           ${row('Consigne', fmt(so,0) + ' °C')}
@@ -489,7 +489,7 @@ sections:
             ${!srcName ? '' : tile('Réserve source', isNaN(res) ? '–' : (res > 0 ? '+' : '') + fmt(res,1) + ' K', srcOver, res < 0 ? '#EF5350' : res < 2 ? '#FFA726' : null)}
             ${tile('Excédent moy.', sur && !isNaN(parseFloat(sur.state)) ? fmt(parseFloat(sur.state),1) + ' K' : '–', 'Départ au-dessus de consigne')}
             ${tile('Circuit', ty ? (mixed ? 'mélangé' : ty.state === 'unmixed' ? 'non mélangé' : '–') : '–', ty && ty.attributes.source === 'learned' ? 'appris' : 'selon régulation')}
-            ${tile('Tampon milieu', fmt(pm,1) + '°', 'en dessous du haut ' + fmt(po - pm,1) + ' K')}
+            ${tile('Tampon mi-hauteur', fmt(pm,1) + '°', 'en dessous du haut ' + fmt(po - pm,1) + ' K')}
             ${tile('Extérieur', fmt(out,0) + '°', 'Sonde extérieure')}
             ${tile('Consigne ambiante', fmt(rs,0) + '°', 'Circuit de chauffage')}
           </div>
@@ -936,7 +936,7 @@ sections:
         legend_value: true
       yaxis_id: t
     - entity: sensor.pellematic_pu1_l_tpm_act
-      name: Tampon milieu
+      name: Tampon mi-hauteur
       color: '#FFCA28'
       stroke_width: 2
       group_by:
