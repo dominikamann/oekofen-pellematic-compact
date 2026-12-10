@@ -26,6 +26,10 @@ real message of that block has been seen yet, and a sensor fault explained as a
 heat pump fault would mislead. Heat pump numbers outside that block are only
 used on installations that have a heat pump.
 
+Messages of a Stirling engine (seen: 6424 "ST Rücklauf zu warm", 6425 "ST
+Rücklauf zu kalt" on a Pellematic Condens_e) are not in that list and stay
+unexplained; their own text is all there is.
+
 Plain Python, no Home Assistant imports.
 """
 

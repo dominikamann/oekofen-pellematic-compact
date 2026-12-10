@@ -444,6 +444,7 @@ def _monitor(text=None, error=None, stored=None):
     hub = MagicMock()
     hub.data = {}
     hub.fetch_daily_log = AsyncMock(return_value=text, side_effect=error)
+    hub.fetch_daily_log_file = AsyncMock(return_value=text)  # older firmware: see test_daily_log_file.py
     with patch("homeassistant.helpers.storage.Store"):
         monitor = DiagnosisMonitor(hass, hub, "entry", "Pellematic", notify=False)
     monitor.diagnosis = Diagnosis(stored, "en")

@@ -251,9 +251,13 @@ def infer_device_class(data: dict, key: str) -> Optional[str]:
     if unit_fixed in ("°C", "K"):
         return SensorDeviceClass.TEMPERATURE
     
-    # Energy
-    if unit == "kWh":
+    # Energy (Wh: the Stirling engine's energy of today and yesterday)
+    if unit in ("kWh", "Wh"):
         return SensorDeviceClass.ENERGY
+
+    # Humidity of a wireless room sensor (bare-value firmware reports no unit)
+    if unit == "%" and "hum" in key_lower:
+        return SensorDeviceClass.HUMIDITY
     
     # Power
     if unit in ("W", "kW"):
@@ -348,10 +352,31 @@ def infer_number_device_class(data: dict, key: str) -> Optional[str]:
     return None
 
 
-def infer_state_class(data: dict) -> Optional[str]:
+def _is_text(value: Any) -> bool:
+    """True for a value that is not a number, e.g. "Sun Mar 02 20:54:45 GMT 2025"."""
+    if not isinstance(value, str):
+        return False
+    try:
+        float(value.strip().replace(",", "."))
+    except ValueError:
+        return True
+    return False
+
+
+def infer_state_class(data: dict, key: str = "") -> Optional[str]:
     """Infer state class for sensor."""
+    if _is_text(data.get("val")):
+        return None  # a text has no statistics, whatever unit the Touch gives it
     key_lower = data.get("text", "").lower()
     unit = data.get("unit", "")
+
+    # An energy counter named "total" in its key (Stirling `L_power_totals`, no text)
+    if unit in ("kWh", "Wh") and "total" in key.lower():
+        return SensorStateClass.TOTAL_INCREASING
+    # Energy in Wh (Stirling): Home Assistant allows no "measurement" for energy.
+    # Today's counts up and starts at 0 every day; yesterday's is a fixed figure.
+    if unit == "Wh":
+        return SensorStateClass.TOTAL_INCREASING if "today" in key.lower() else None
     
     # Fix common encoding issues where ° becomes ?
     unit_fixed = unit.replace('?C', '°C').replace('?c', '°C') if unit else ""
@@ -526,7 +551,11 @@ def create_sensor_definition(
         "unique_id": f"{component}_{key}",
         "unit": normalize_unit(data.get("unit")),
         "device_class": infer_device_class(data, key),
-        "state_class": infer_state_class(data),
+        "state_class": infer_state_class(data, key),
+        # No state class at all, not even the one sensor.py would infer from the device class
+        "no_state_class": infer_state_class(data, key) is None and (
+            _is_text(data.get("val")) or data.get("unit") == "Wh"
+        ),
         "icon": infer_icon(data, key),
         "factor": data.get("factor", 1),
         "min_value": data.get("min"),

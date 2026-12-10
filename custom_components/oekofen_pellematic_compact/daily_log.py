@@ -12,7 +12,12 @@ a day this module works out what a 30 second poll can only estimate:
 * the minutes the igniter was on,
 * the calculated ash in the ash box.
 
-Format, from the one installation seen (German Touch, one boiler):
+Older firmware (Touch V3.00b) answers `log_yesterday` with its help page but
+serves the same file from its web server (`fetch_log_file` in `__init__.py`).
+That file has no `Ashfill` column and an extra `PE1 Saug-Int[min]` (minutes to
+the next suction).
+
+Format, from the installations seen (German Touch, one boiler):
 
     Datum ;Zeit ;AT [°C];...;PE1 Status;...;PE1 Motor TURBINE;PE1 Motor ZUEND;...
     05.12.2026;00:03:33;-1,2;...
