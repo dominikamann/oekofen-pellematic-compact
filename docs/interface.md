@@ -38,7 +38,7 @@ followed by something it does not know returns a help page. In short:
 | `hk1.L_roomtemp_act` | One value |
 | `hk1.mode_auto=0` | Set a value. Only keys **without** a leading `L_` can be set |
 | `error` | Messages that are active right now |
-| `log_today`, `log_yesterday` | The CSV log of a day, one line per minute. The integration fetches `log_yesterday` once a day for its diagnostics. The help page also lists `log0` ... `log3`; on the one boiler tried, `log0` only returned the help page |
+| `log_today`, `log_yesterday` | The CSV log of a day, one line per minute. The integration fetches `log_yesterday` once a day for its diagnostics. The help page also lists `log0` ... `log3`; on the one boiler tried, `log0` only returned the help page. Touch V3.00b does not offer them, but serves the same file at `http://<ip>/logfiles/pelletronic/touch_YYYYMMDD.csv` (port 80, no password), which the integration uses instead |
 
 The interface works in the local network only, and Ökofen gives no support for it. The mode
 **"On (compatible)"** returns values as text and is not supported by the integration; use

@@ -397,8 +397,10 @@ class PellematicSensor(SensorEntity):
         if state_class:
             # Use state class from dynamic discovery
             self._attr_state_class = state_class
-        elif device_class:
+        elif device_class and not sensor_definition.get('no_state_class'):
             # Fallback: Infer state class from device class if not provided
+            # (not where discovery decided on none: a text such as a clock
+            # time, or yesterday's energy in Wh, which is a fixed figure)
             if device_class in (SensorDeviceClass.TEMPERATURE, SensorDeviceClass.PRESSURE, 
                                SensorDeviceClass.POWER, SensorDeviceClass.VOLUME_FLOW_RATE,
                                SensorDeviceClass.WEIGHT, SensorDeviceClass.POWER_FACTOR):
@@ -418,7 +420,7 @@ class PellematicSensor(SensorEntity):
         # Use case-insensitive comparison to handle any API case variations
         key_normalized = self._key.replace("#2", "").lower()
         if key_normalized in (
-            'l_state', 'mode_auto', 'oekomode', 'l_wireless_name', 'l_wireless_id',
+            'l_state', 'mode_auto', 'oekomode', 'l_wireless_id',
             'l_jaz_all', 'l_jaz_heat', 'l_jaz_cool', 'l_az_all', 'l_az_heat', 
             'l_az_cool', 'l_cop',
         ):

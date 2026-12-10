@@ -49,11 +49,20 @@ whether the igniter, the suction turbine and the cleaning motor ran. That is nor
 day (a failed one is repeated up to twice). From it come the exact length of every ignition, every suction run with its time, and the
 calculated ash. The figures are those of the day before; when no log has arrived for more than
 two days they show nothing rather than old values. The three entities below appear after the first log has arrived (the integration
-reloads itself once for that). A Touch that does not offer the log is asked once per start of
-Home Assistant and left alone after that; nothing changes for it.
+reloads itself once for that).
 
-The format is known from one installation (Touch V4.02b, German). Where a column is missing or
-named differently, the figure that needs it stays empty.
+Older firmware (seen on Touch V3.00b) answers `log_yesterday` with its help page but keeps the
+same file on its web server, at `http://<ip>/logfiles/pelletronic/touch_YYYYMMDD.csv` (port 80,
+no password). The integration then fetches it from there, from the configured address of the
+Touch and without following a redirect: a Touch V4.02b sends that path to my.oekofen.info, and the
+integration does not go there. A Touch that clearly offers neither (a redirect, or an answer that
+is no log) is asked once per start of Home Assistant and left alone after that; nothing changes
+for it. If the file cannot be reached at all, the request is repeated like any failed one, at
+most three times a day.
+
+The format is known from two installations (Touch V4.02b and V3.00b, both German). Where a column
+is missing or named differently, the figure that needs it stays empty: V3.00b, for example, has no
+ash count, so the ash stays empty there.
 
 ## Entities
 
