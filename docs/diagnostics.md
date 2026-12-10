@@ -60,7 +60,8 @@ is no log) is asked once per start of Home Assistant and left alone after that; 
 for it. If the file cannot be reached at all, the request is repeated like any failed one, at
 most three times a day.
 
-The format is known from two installations (Touch V4.02b and V3.00b, both German). Where a column
+The format is known from three installations (Touch V4.02b and V3.00b set to German, V4.04b set
+to French). The Touch writes the column names in German whatever language it is set to. Where a column
 is missing or named differently, the figure that needs it stays empty: V3.00b, for example, has no
 ash count, so the ash stays empty there.
 
