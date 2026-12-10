@@ -894,18 +894,6 @@ sections:
       apex_config:
         title:
           text: °C
-    - id: out
-      min: ~0
-      max: ~10
-      decimals: 0
-      apex_config:
-        title:
-          text: Outside °C
-          style:
-            color: '#90A4AE'
-        labels:
-          style:
-            colors: '#90A4AE'
     - id: m
       opposite: true
       min: 0
@@ -986,7 +974,7 @@ sections:
         duration: 15min
       show:
         legend_value: true
-      yaxis_id: out
+      yaxis_id: t
     grid_options:
       columns: full
   - type: custom:apexcharts-card
