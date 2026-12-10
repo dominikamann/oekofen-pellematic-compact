@@ -58,12 +58,12 @@ def _log(states, day="05.12.2026", turbine=(), igniter=None, ash="2,0", header=H
     return "\n".join(lines) + "\n"
 
 
-def _day(burn=600, suctions=((1000, 4),), minutes=1440, day="05.12.2026"):
+def _day(burn=600, suctions=((1000, 4),), minutes=1440, day="05.12.2026", ash="2,0"):
     """A whole day: off, one long burn, off; suction runs as (start minute, length)."""
     states = [99] * 100 + [2] * 15 + [3] * 5 + [4] * (burn - 5) + [5] * 30
     states += [99] * (minutes - len(states))
     turbine = {start + i for start, length in suctions for i in range(length)}
-    return _log(states, day=day, turbine=turbine)
+    return _log(states, day=day, turbine=turbine, ash=ash)
 
 
 # ------------------------------------------------------------------ parsing
@@ -752,6 +752,31 @@ def test_no_ash_entity_without_the_ash_column():
 
     assert "sensor.pellematic_pe1_ash_fill" not in _entities(diagnosis)
     assert "sensor.pellematic_pe1_suctions_yesterday" in _entities(diagnosis)
+
+
+def test_a_compact_with_the_ash_measurement_off():
+    """Discussion #218: a Pellematic Compact on V4.02b, German, suction system.
+
+    The ash column is there but stays at 0.0 all day although the boiler
+    burned for almost seven hours: the measurement is off. The ash entity
+    then shows 0 kg, like the boiler (kept simple on purpose: an entity that
+    comes and goes is worse than a 0 nobody looks at).
+    """
+    text = (Path(__file__).parent.parent / "fixtures" / "log_compact_v402b_2026_12_09.csv").read_bytes()
+    diagnosis = Diagnosis({}, "en")
+    assert diagnosis.add_daily_log(text.decode("iso-8859-1"))
+    summary = diagnosis.daily_logs["pe1"].latest
+    assert summary["date"] == "2026-12-09"
+    assert summary["ignitions"] == 12 and summary["ignitions_failed"] == 0
+    assert summary["ignition_average"] == 7.2 and summary["burn_minutes"] == 408
+    assert summary["suctions"] == 2 and summary["suction_times"] == ["13:01", "19:01"]
+    assert summary["cleanings"] == 3
+    assert summary["ash_kg"] == 0.0
+
+    diagnosis.update({}, 0.0, "2026-12-10T08:00:00+01:00")
+    entities = _entities(diagnosis)
+    assert entities["sensor.pellematic_pe1_ash_fill"].native_value == 0.0
+    assert entities["sensor.pellematic_pe1_suctions_yesterday"].native_value == 2
 
 
 def test_every_log_entity_has_a_name_in_every_language():

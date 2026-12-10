@@ -60,10 +60,11 @@ is no log) is asked once per start of Home Assistant and left alone after that; 
 for it. If the file cannot be reached at all, the request is repeated like any failed one, at
 most three times a day.
 
-The format is known from three installations (Touch V4.02b and V3.00b set to German, V4.04b set
-to French). The Touch writes the column names in German whatever language it is set to. Where a column
-is missing or named differently, the figure that needs it stays empty: V3.00b, for example, has no
-ash count, so the ash stays empty there.
+The format is known from four installations (Pellematic Condens on Touch V4.02b and V3.00b set to
+German and on V4.04b set to French, Pellematic Compact on V4.02b). The Touch writes the column names
+in German whatever language it is set to. Where a column is missing or named differently, the figure
+that needs it stays empty: V3.00b, for example, has no ash count, so there is no ash entity there.
+With the ash measurement switched off on the Touch the count stays at 0, and so does the entity.
 
 ## Entities
 
@@ -73,7 +74,7 @@ ash count, so the ash stays empty there.
 | `binary_sensor.<name>_diagnosis_problem` | `on` when you should act (`cleaning_soon` or worse). Perfect for notifications and dashboard badges |
 | `sensor.<name>_pe1_suctions_yesterday` | Pellet suction runs of the day before, from the boiler's own log (experimental). Attributes: `date`, `times`, `longest_minutes`, `total_minutes`, `cleanings` |
 | `sensor.<name>_pe1_igniter_minutes_yesterday` | Minutes the igniter was on the day before (experimental). Attributes: `date`, `ignitions`, `failed`, `average_minutes`, `longest_minutes` |
-| `sensor.<name>_pe1_ash_fill` | Ash in the ash box as the boiler counts it, in kg (experimental). The boiler starts its count anew when the box is emptied; a drop of half a kilo or more from one day to the next is taken as that. Attributes: `date`, `emptied` (day of the last drop seen), `per_day` (kg a day since then) |
+| `sensor.<name>_pe1_ash_fill` | Ash in the ash box as the boiler counts it, in kg (experimental). The boiler starts its count anew when *Asche rücksetzen* is pressed on the Touch or in the app, not when the box is emptied; a drop of half a kilo or more from one day to the next is taken as that. Attributes: `date`, `emptied` (day of the last drop seen, i.e. the count reset), `per_day` (kg a day since then) |
 | `sensor.<name>_last_message` / `_message_count` | Permanent log of boiler messages with time, code, the explanation (`advice`) and the last 20 entries, survives restarts and the recorder purge |
 | `sensor.<name>_pe1_flue_gas_index` | Flue-gas fan at full load in % of normal (100 % = clean) |
 | `sensor.<name>_pe1_burner_starts_per_day` / `_burner_runtime_per_start` | Cycling figures, 7-day average |

@@ -16,8 +16,9 @@ Older firmware (Touch V3.00b) answers `log_yesterday` with its help page but
 serves the same file from its web server (`fetch_log_file` in `__init__.py`).
 That file has no `Ashfill` column.
 
-Format, from the installations seen (one boiler each; V3.00b and V4.02b set
-to German, V4.04b set to French - the column names are German all the same):
+Format, from the installations seen (one boiler each: Condens on V3.00b and
+V4.02b set to German and on V4.04b set to French, Compact on V4.02b - the
+column names are German all the same):
 
     Datum ;Zeit ;AT [°C];...;PE1 Status;...;PE1 Motor TURBINE;PE1 Motor ZUEND;...
     05.12.2026;00:03:33;-1,2;...
@@ -44,7 +45,10 @@ Findings (both experimental, no real case seen yet):
   not judged.
 
 The ash figure is the boiler's own count (`Ashfill`). A drop from one day to
-the next is taken as the box having been emptied.
+the next is taken as the count having been reset ("Asche rücksetzen" on the
+Touch, usually pressed when the box is emptied; emptying alone does not reset
+it). With the ash measurement switched off the column stays at 0, and so
+does the entity.
 
 Plain Python, no Home Assistant imports.
 """
@@ -71,7 +75,7 @@ SUCTION_USUAL_DAYS = 3  # earlier days with a suction needed to know what is usu
 FILL_MIN_BURN_MINUTES = 120  # a day with less burning needs no pellets
 FILL_USUAL_DAYS = 3  # days in a row with a suction at the same time before a day without counts
 FILL_SAME_TIME_MINUTES = 20  # how far apart "the same time of day" may be
-ASH_EMPTIED_DROP_KG = 0.5  # the count fell by this much: the box was emptied
+ASH_EMPTIED_DROP_KG = 0.5  # the count fell by this much: it was reset (box emptied)
 MAX_AGE_DAYS = 2  # a finding lives as long as the log it comes from is this fresh
 KEEP_DAYS = 14
 
@@ -288,7 +292,7 @@ class DailyLogHealth:
 
     @property
     def ash_per_day(self) -> Optional[float]:
-        """kg of ash a day since the box was emptied (or over the days kept)."""
+        """kg of ash a day since the count was reset (or over the days kept)."""
         days = [
             d for d in self.days
             if d.get("ash_kg") is not None and (self.ash_emptied or "") <= (d.get("date") or "")
