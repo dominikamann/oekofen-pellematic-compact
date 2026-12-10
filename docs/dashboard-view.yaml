@@ -1231,4 +1231,4 @@ sections:
       target:
         entity_id: button.pellematic_pe1_maintenance_done
       confirmation:
-        text: Wartung bzw. Reinigung wirklich als erledigt markieren? Der Wartungszähler startet dann neu und der Saugzug-Normalwert wird neu gelernt.
+        text: Wartung bzw. Reinigung wirklich als erledigt markieren? Der Wartungszähler startet neu, die Zündung lernt ihren Vergleichswert neu und die gezählten Fehlzündungen werden gelöscht. Der Saugzug-Normalwert bleibt.
