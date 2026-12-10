@@ -17,8 +17,8 @@ serves the same file from its web server (`fetch_log_file` in `__init__.py`).
 That file has no `Ashfill` column.
 
 Format, from the installations seen (one boiler each: Condens on V3.00b and
-V4.02b set to German and on V4.04b set to French, Compact on V4.02b - the
-column names are German all the same):
+V4.02b set to German and on V4.04b set to French, Compact on V4.02b,
+Pellematic 32 kW on V4.04b - the column names are German all the same):
 
     Datum ;Zeit ;AT [°C];...;PE1 Status;...;PE1 Motor TURBINE;PE1 Motor ZUEND;...
     05.12.2026;00:03:33;-1,2;...

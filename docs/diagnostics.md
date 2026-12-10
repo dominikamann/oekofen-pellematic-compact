@@ -60,8 +60,8 @@ is no log) is asked once per start of Home Assistant and left alone after that; 
 for it. If the file cannot be reached at all, the request is repeated like any failed one, at
 most three times a day.
 
-The format is known from four installations (Pellematic Condens on Touch V4.02b and V3.00b set to
-German and on V4.04b set to French, Pellematic Compact on V4.02b). The Touch writes the column names
+The format is known from five installations (Pellematic Condens on Touch V4.02b and V3.00b set to
+German and on V4.04b set to French, Pellematic Compact on V4.02b, Pellematic 32 kW on V4.04b). The Touch writes the column names
 in German whatever language it is set to. Where a column is missing or named differently, the figure
 that needs it stays empty: V3.00b, for example, has no ash count, so there is no ash entity there.
 With the ash measurement switched off on the Touch the count stays at 0, and so does the entity.
