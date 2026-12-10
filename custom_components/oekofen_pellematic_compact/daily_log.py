@@ -14,10 +14,10 @@ a day this module works out what a 30 second poll can only estimate:
 
 Older firmware (Touch V3.00b) answers `log_yesterday` with its help page but
 serves the same file from its web server (`fetch_log_file` in `__init__.py`).
-That file has no `Ashfill` column and an extra `PE1 Saug-Int[min]` (minutes to
-the next suction).
+That file has no `Ashfill` column.
 
-Format, from the installations seen (German Touch, one boiler):
+Format, from the installations seen (one boiler each; V3.00b and V4.02b set
+to German, V4.04b set to French - the column names are German all the same):
 
     Datum ;Zeit ;AT [°C];...;PE1 Status;...;PE1 Motor TURBINE;PE1 Motor ZUEND;...
     05.12.2026;00:03:33;-1,2;...
@@ -25,8 +25,8 @@ Format, from the installations seen (German Touch, one boiler):
 Semicolons, decimal commas, date and time in the first two columns, values of
 boiler n in columns starting with "PEn ". `Status` is the state as a number:
 1 start, 2 ignition, 3 softstart, 4 full burn, 5 run-down, 7 suction, 99 off.
-Column names may differ on a Touch set to another language or on other
-firmware, so every figure is worked out only from the columns that are there.
+Column names may still differ on other firmware or boilers, so every figure
+is worked out only from the columns that are there.
 
 Findings (both experimental, no real case seen yet):
 

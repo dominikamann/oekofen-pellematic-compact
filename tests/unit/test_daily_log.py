@@ -93,6 +93,30 @@ def test_summary_of_the_real_day():
     assert summary["burn_minutes"] == 736
 
 
+def test_a_touch_set_to_french_writes_the_same_german_log():
+    """Discussion #218: Pellematic Condens 18 kW, Touch V4.04b set to French.
+
+    The column names are German all the same, the file comes with CRLF line
+    ends and a `?` for the degree sign. Four of the 16 ignitions take only
+    1-2 minutes; all four start right after a run-down (three other such
+    restarts take the full time).
+    """
+    text = (Path(__file__).parent.parent / "fixtures" / "log_touch_v404b_fr_2026_12_09.csv").read_bytes()
+    columns, rows = parse(text.decode("iso-8859-1"))
+    assert boilers(columns) == ["pe1"]
+
+    summary = summarize(columns, rows, "pe1")
+    assert summary["date"] == "2026-12-09"
+    assert summary["ignitions"] == 16 and summary["ignitions_failed"] == 0
+    assert summary["ignition_minutes"] == [8, 9, 9, 9, 10, 2, 1, 8, 2, 2, 8, 7, 9, 9, 7, 8]
+    assert summary["ignition_average"] == 6.8 and summary["ignition_longest"] == 10
+    assert summary["igniter_minutes"] == 108
+    assert summary["suctions"] == 1 and summary["suction_times"] == ["19:01"]
+    assert summary["suction_longest"] == 4
+    assert summary["cleanings"] == 1
+    assert summary["ash_kg"] == 3.6
+
+
 @pytest.mark.parametrize(
     "text",
     [None, 5, "", "\n\n", HELP_PAGE, '{"pe1": {}}', "a;b;c\n1;2;3\n", HEADER, HEADER + "\nnot a date;00:00;1;\n"],
@@ -121,7 +145,7 @@ def test_boilers_are_sorted_by_number():
 
 
 def test_figures_whose_column_is_missing_are_none():
-    """Another firmware or language: what is there is used, the rest stays open."""
+    """Another firmware or boiler: what is there is used, the rest stays open."""
     header = "Datum ;Zeit ;a;b;c;d;e;f;g;h;PE1 Status;x;y;z;u;v;"
     summary = summarize(*parse(_log([99, 2, 2, 3, 4, 99], header=header)), "pe1")
 
