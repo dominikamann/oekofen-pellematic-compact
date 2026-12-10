@@ -253,6 +253,27 @@ def test_every_installation_gets_a_dashboard_of_its_own_entities(fixture, langua
     assert view["sections"] and all(section["cards"] for section in view["sections"])
     for card in _cards(view):
         assert not any(key.startswith("x_") for key in card), card.get("type")
+    _assert_series_name_their_axes(view)
+
+
+def _assert_series_name_their_axes(view: dict) -> None:
+    """apexcharts-card throws on a series whose `yaxis_id` names no axis of its card."""
+    for card in _cards(view):
+        axes = card.get("yaxis") or []
+        if len(axes) < 2:
+            continue
+        ids = {axis.get("id") for axis in axes}
+        for series in card.get("series", []):
+            assert series.get("yaxis_id") in ids, (card.get("header", {}).get("title"), series.get("entity"))
+
+
+@pytest.mark.parametrize("fixture", FIXTURES)
+def test_without_an_outside_sensor_the_chart_keeps_its_axes_consistent(fixture):
+    """Issue #244: the outside temperature has an axis of its own; without the sensor both go."""
+    entities = {k: v for k, v in _entities(fixture, name="Heizung Keller").items() if "l_ambient" not in k}
+    view = dashboard.generate(entities, "en")
+    _assert_series_name_their_axes(view)
+    assert "Outside °C" not in dashboard.to_yaml(view)
 
 
 MAIN_VALUE = {
