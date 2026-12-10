@@ -286,6 +286,11 @@ _LEGACY_BINARY_KEY_SUFFIXES = (
     "_l_ke_burner_request",
     "_l_ash_end_switch",
     "_l_ash_warn_mode",
+    # Stirling engine (fixture api_response_stirling_condens_e.json). Not the
+    # bare "_l_source": the weather has a text `L_source`, and with no API data
+    # at hand a healthy `sensor.<hub>_weather_l_source` would be flagged.
+    "_stirling_l_source",
+    "_l_st_req",
 )
 
 
@@ -321,6 +326,8 @@ _SUFFIX_TO_API_KEYS = {
     "_l_ke_burner_request": ("L_ke_burner_request",),
     "_l_ash_end_switch": ("L_ash_end_switch",),
     "_l_ash_warn_mode": ("L_ash_warn_mode",),
+    "_stirling_l_source": ("L_source",),
+    "_l_st_req": ("L_st_req",),
 }
 
 

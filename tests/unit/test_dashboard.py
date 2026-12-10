@@ -641,3 +641,41 @@ def test_maintenance_tile_shows_when_it_was_pressed():
     view = dashboard.generate(_entities(REFERENCE_FIXTURE))
     tile = [card for card in _section(view, "Bedienung") if card.get("entity", "").startswith("button.")][0]
     assert tile["state_content"] == "state"
+
+
+def test_firmware_that_names_the_pellet_figures_differently():
+    """Issue #232: firmware 4.04b reports L_pellets_today, L_pellets_yesterday and L_storage_hopper."""
+    entities = _entities("api_response_fr_404b.json")
+    assert "sensor.pellematic_pe1_l_pellets_today" in entities and "sensor.pellematic_pe1_storage_fill_today" not in entities
+    view = dashboard.generate(entities)
+    text = dashboard.to_yaml(view)
+    charts = [card["header"]["title"] for card in _cards(view) if card["type"] == "custom:apexcharts-card"]
+    assert "Pelletverbrauch pro Tag" in charts
+    store = _card(view, "Pelletlager")
+    for row, entity in (("Heute", "l_pellets_today"), ("Gestern", "l_pellets_yesterday"), ("Zwischenbehälter", "l_storage_hopper")):
+        assert f"<div>{row}<br>" in store and f"sensor.pellematic_pe1_{entity}" in store
+    assert ".pellematic_pe1_storage_fill_today" not in text and "storage_popper" not in text
+
+    mapped = dashboard.with_key_variants({
+        "sensor.pellematic_pe2_l_pellets_today": "sensor.a",
+        "sensor.pellematic_pe1_storage_fill_today": "sensor.b",
+        "sensor.pellematic_pe1_l_pellets_today": "sensor.c",
+        "sensor.pellematic_hk1_l_storage_hopper_x": "sensor.d",
+        "sensor.pellematic_system_l_pellets_today": "sensor.e",
+        "sensor.pellematic_hk1_l_pellets_yesterday": "sensor.f",
+        "sensor.pellematic_pe1_x_l_pellets_today": "sensor.g",
+        "sensor.pellematic_pe1_xl_pellets_yesterday": "sensor.h",
+    })
+    assert mapped["sensor.pellematic_pe2_storage_fill_today"] == "sensor.a"
+    assert mapped["sensor.pellematic_pe1_storage_fill_today"] == "sensor.b"  # the template's own key wins
+    assert len(mapped) == 9  # only boilers, only the whole key
+
+
+@pytest.mark.parametrize("fixture", FIXTURES)
+def test_every_boiler_with_a_daily_figure_gets_the_consumption_chart(fixture):
+    data = load_fixture(fixture)
+    boiler = data.get("pe1") if isinstance(data.get("pe1"), dict) else {}
+    reports = any(key in boiler for key in ("storage_fill_today", "L_pellets_today"))
+    view = dashboard.generate(_entities(fixture))
+    charts = [card["header"]["title"] for card in _cards(view) if card["type"] == "custom:apexcharts-card"]
+    assert ("Pelletverbrauch pro Tag" in charts) == reports

@@ -61,6 +61,15 @@ DOMAINS = ("sensor", "binary_sensor", "select", "number", "climate", "button", "
 VALUE_DOMAINS = ("sensor", "binary_sensor", "select", "number")
 FAMILIES = ("pe", "hk", "ww", "pu", "sk", "se", "wp", "circ")
 
+# The same value under another key. Some firmware (4.04b among them) reports the
+# pellet figures of the boiler as L_pellets_today, L_pellets_yesterday and
+# L_storage_hopper; the template is written with the keys of the other variant.
+KEY_VARIANTS = {
+    "storage_fill_today": "l_pellets_today",
+    "storage_fill_yesterday": "l_pellets_yesterday",
+    "l_storage_popper": "l_storage_hopper",
+}
+
 LOCALES = {"de": "de-DE", "en": "en-GB", "fr": "fr-FR"}
 DEFAULT_ASH_BOX_KG = 7.0
 
@@ -129,6 +138,17 @@ def components(entities: Iterable[str]) -> dict[str, list[int]]:
     return {family: sorted(numbers) for family, numbers in found.items()}
 
 
+def with_key_variants(entities: Mapping[str, str]) -> dict[str, str]:
+    """The entities, also under the key the template uses where firmware names a value of a boiler differently."""
+    result = dict(entities)
+    for canonical, entity_id in entities.items():
+        for template_key, other_key in KEY_VARIANTS.items():
+            rest = canonical.split(f".{REFERENCE_NAME}_", 1)[-1]
+            if re.fullmatch(rf"pe\d+_{re.escape(other_key)}", rest):
+                result.setdefault(canonical[: -len(other_key)] + template_key, entity_id)
+    return result
+
+
 def load_translation(language: str) -> dict[str, str]:
     if language == SOURCE_LANGUAGE:
         return {}
@@ -146,7 +166,7 @@ def template_texts(template: Optional[str] = None) -> list[str]:
 
 class _Generator:
     def __init__(self, entities: Mapping[str, str], language: str, options: Mapping[str, Any]):
-        self.entities = dict(entities)
+        self.entities = with_key_variants(entities)
         self.present = components(self.entities)
         self.language = language
         self.translation = load_translation(language)

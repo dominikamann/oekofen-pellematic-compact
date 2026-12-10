@@ -1231,4 +1231,4 @@ sections:
       target:
         entity_id: button.pellematic_pe1_maintenance_done
       confirmation:
-        text: Confirmez-vous que l’entretien ou le nettoyage ont été effectués ? Le compteur d’entretien sera alors réinitialisé et la valeur normale du ventilateur d’extraction sera réévaluée.
+        text: Confirmez-vous que l’entretien ou le nettoyage ont été effectués ? Le compteur d’entretien sera réinitialisé, l’allumage réapprendra sa valeur de référence et les échecs d’allumage comptés seront effacés. La valeur normale du ventilateur d’extraction est conservée.

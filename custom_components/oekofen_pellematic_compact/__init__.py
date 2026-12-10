@@ -8,6 +8,9 @@ from typing import Optional, Callable, Any, Dict, Set
 from collections.abc import Awaitable
 import json
 import urllib
+import urllib.error
+import urllib.parse
+import urllib.request
 import http.client
 
 import voluptuous as vol
@@ -1049,6 +1052,16 @@ class PellematicHub:
             await self._wait_for_request_slot()
             return await self._hass.async_add_executor_job(fetch_log, self._host, self._charset)
 
+    async def fetch_daily_log_file(self, day: Any) -> str:
+        """The log file of `day` from the Touch's web server (older firmware, see `fetch_log_file`).
+
+        Same lock and waiting time as every other request to the Touch.
+        Raises on any failure.
+        """
+        async with self._lock:
+            await self._wait_for_request_slot()
+            return await self._hass.async_add_executor_job(fetch_log_file, self._host, day)
+
     async def async_get_data(self, force_refresh: bool = False) -> Optional[Dict[str, Any]]:
         """Get current API data, fetch if not available or forced.
         
@@ -1163,9 +1176,68 @@ def fetch_log(url: str, charset: str = DEFAULT_CHARSET) -> str:
     """Get yesterday's CSV log from the Touch as text."""
     response = urllib.request.urlopen(urllib.request.Request(log_url(url)), timeout=LOG_TIMEOUT_SECONDS)
     try:
-        return response.read().decode(charset, "ignore")
+        data = response.read(LOG_FILE_MAX_BYTES + 1)
     finally:
         response.close()
+    if len(data) > LOG_FILE_MAX_BYTES:
+        raise ValueError("answer too large for a daily log")
+    return data.decode(charset, "ignore")
+
+
+# Older firmware (seen: Touch V3.00b) answers `log_yesterday` with its help
+# page, but its web server on port 80 hands out the same file without a
+# password (discussion #218). A Touch V4.02b redirects that path to
+# my.oekofen.info, so redirects are never followed: the request goes to the
+# configured address of the Touch and nowhere else.
+LOG_FILE_PATH = "/logfiles/pelletronic/touch_{day:%Y%m%d}.csv"
+LOG_FILE_MAX_BYTES = 4_000_000  # a day is about 400 kB
+LOG_FILE_TIMEOUT_SECONDS = 10  # holds the hub's lock: a port that drops packets must not stall the poll for long
+LOG_FILE_CHARSET = "iso-8859-1"  # the file is Latin-1; decoding it never fails
+
+
+def log_file_url(url: str, day: Any) -> Optional[str]:
+    """URL of the log file of `day` on the Touch of the configured URL, `None` without a host."""
+    try:
+        parts = urllib.parse.urlsplit(url.strip())
+        host = parts.hostname
+    except (AttributeError, ValueError):
+        return None
+    if parts.scheme not in ("http", "https") or not host:
+        return None
+    if ":" in host:
+        host = f"[{host}]"
+    return f"http://{host}{LOG_FILE_PATH.format(day=day)}"
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Turn a redirect into an HTTP error instead of following it."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D102
+        return None
+
+
+def fetch_log_file(url: str, day: Any) -> str:
+    """Get the log file of `day` from the Touch's web server as text.
+
+    Raises on a missing host, a network or HTTP error, a redirect and a file
+    larger than any day's log.
+    """
+    file_url = log_file_url(url, day)
+    if file_url is None:
+        raise ValueError("no host in the configured URL")
+    opener = urllib.request.build_opener(_NoRedirect)
+    try:
+        response = opener.open(urllib.request.Request(file_url), timeout=LOG_FILE_TIMEOUT_SECONDS)
+    except urllib.error.HTTPError as err:
+        err.close()  # a redirect or 404 carries an open response
+        raise
+    try:
+        data = response.read(LOG_FILE_MAX_BYTES + 1)
+    finally:
+        response.close()
+    if len(data) > LOG_FILE_MAX_BYTES:
+        raise ValueError("answer too large for a daily log")
+    return data.decode(LOG_FILE_CHARSET)
 
 
 def send_data(url: str, charset: str = DEFAULT_CHARSET) -> str:

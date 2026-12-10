@@ -39,7 +39,7 @@ def test_every_binary_key_has_a_heuristic_suffix(fixture):
         # underscored key for the modern subset (translated suffixes covered
         # separately by the dedicated tests in test_legacy_binary_sensor_repair).
         key = sensor_def["key"].lower()
-        object_id = f"prefix_{key}"
+        object_id = f"prefix_{sensor_def['component'].lower()}_{key}"
         if not any(object_id.endswith(s) for s in suffixes_lower):
             unmatched.append(sensor_def["key"])
 
@@ -47,3 +47,16 @@ def test_every_binary_key_has_a_heuristic_suffix(fixture):
         f"{fixture.name}: discovered binary keys not covered by heuristic: "
         f"{unmatched}. Add the underscored form to _LEGACY_BINARY_KEY_SUFFIXES."
     )
+
+
+@pytest.mark.parametrize("api_data", [None, {}])
+def test_the_weather_source_is_never_taken_for_a_binary_sensor_without_api_data(api_data):
+    """The weather has a text `L_source`; with the boiler unreachable at setup
+    nothing tells it apart from the Stirling's two-state `L_source`, so only
+    the Stirling's own ID may match (review of the Stirling fixture)."""
+    from custom_components.oekofen_pellematic_compact.migration import (
+        _looks_like_legacy_binary_sensor,
+    )
+
+    assert not _looks_like_legacy_binary_sensor("sensor.pellematic_weather_l_source", api_data)
+    assert _looks_like_legacy_binary_sensor("sensor.pellematic_stirling_l_source", api_data)

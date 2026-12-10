@@ -22,10 +22,6 @@ A community integration that brings your **Ökofen** heating into **Home Assista
 
 > This is a community project. It uses the JSON interface Ökofen provides, but it is not developed or supported by Ökofen.
 
-> **🙋 Community help needed**
-> - **You own a GreenFOX heat pump** (alone or as a hybrid)? An anonymized response of your system lets the diagnostics and the dashboard cover heat pumps properly: go to [#215](https://github.com/dominikamann/oekofen-pellematic-compact/discussions/215).
-> - **Extend the daily log to more boilers.** The figures for pellet suctions, igniter and ash come from a log that is known from a single installation so far. One file from yours tells whether they work on your firmware and language: go to [#218](https://github.com/dominikamann/oekofen-pellematic-compact/discussions/218).
-
 ![Dashboard built with this integration](docs/images/dashboard-overview.png)
 
 <sub>A dashboard built from this integration's entities, see [Dashboard example](#-dashboard-example).</sub>

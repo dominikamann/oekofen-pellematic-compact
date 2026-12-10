@@ -113,6 +113,7 @@ import logging
 import math
 import re
 import time
+import urllib.error
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
@@ -2296,7 +2297,7 @@ class DiagnosisMonitor:
         self._history_ready = False  # set once the entities exist (async_load_history)
         # Daily log: fetched once a day, only on a started monitor.
         self._log_enabled = False
-        self._log_unsupported = False  # this Touch answered with its help page
+        self._log_unsupported = False  # this Touch answered with its help page and has no log file either
         self._log_done_day: Optional[str] = None
         self._log_attempt_day: Optional[str] = None
         self._log_attempts = 0
@@ -2367,8 +2368,9 @@ class DiagnosisMonitor:
 
         A log already held for yesterday is not asked for again after a
         restart. A failed request is repeated after a quarter of an hour, three
-        times a day at most; a Touch that answers with its help page has no
-        log and is left alone until the next start.
+        times a day at most. A Touch that answers with its help page is asked
+        for the file on its web server instead (`_fetch_log_file`); one that
+        has neither is left alone until the next start.
         """
         if not self._log_enabled or self._log_unsupported or (self._log_task and not self._log_task.done()):
             return
@@ -2396,16 +2398,51 @@ class DiagnosisMonitor:
             self._async_fetch_log(today.isoformat()), f"{DOMAIN} diagnosis daily log"
         )
 
+    async def _fetch_log_file(self, today: str) -> Optional[str]:
+        """Yesterday's log from the Touch's web server, for firmware without `log_yesterday`.
+
+        `None` if there is none. A definite answer that there is no such file
+        here - a redirect (V4.02b sends the path to my.oekofen.info), an answer
+        that is no log, no host in the URL, an answer too large - leaves the
+        Touch alone until the next start, like one without any log. Anything
+        else (timeout, refused connection, a 404 because the Touch was off
+        yesterday) counts as a failed attempt and is retried like one.
+        """
+        definite = False
+        try:
+            day = datetime.fromisoformat(today).date() - timedelta(days=1)
+            text = await self._hub.fetch_daily_log_file(day)
+            if daily_log.parse(text) is not None:
+                return text
+            reason, definite = "the answer is no log", True
+        except urllib.error.HTTPError as err:
+            reason, definite = f"HTTP {err.code}", 300 <= err.code < 400
+        except ValueError as err:
+            reason, definite = str(err), True
+        except Exception as err:  # noqa: BLE001 - the log is a bonus, the poll goes on
+            reason = type(err).__name__
+        if definite:
+            _LOGGER.debug("Ökofen %s: this Touch has no daily log (%s)", self._hub_name, reason)
+            self._log_unsupported = True
+        else:
+            _LOGGER.debug("Ökofen %s: log file of yesterday not available (%s)", self._hub_name, reason)
+        return None
+
     async def _async_fetch_log(self, today: str) -> None:
         try:
             text = await self._hub.fetch_daily_log()
+        except ValueError:
+            # Larger than any day's log: asking again today will not change it.
+            _LOGGER.debug("Ökofen %s: daily log too large", self._hub_name)
+            self._log_done_day = today
+            return
         except Exception:  # noqa: BLE001 - the log is a bonus, the poll goes on
             _LOGGER.debug("Ökofen %s: daily log not available", self._hub_name, exc_info=True)
             return
         if is_api_usage_page(text):
-            _LOGGER.debug("Ökofen %s: this Touch has no daily log", self._hub_name)
-            self._log_unsupported = True
-            return
+            text = await self._fetch_log_file(today)
+            if text is None:
+                return
         first = not self.diagnosis.daily_logs
         try:
             understood = self.diagnosis.add_daily_log(text, today)

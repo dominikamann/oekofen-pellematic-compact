@@ -58,12 +58,12 @@ def _log(states, day="05.12.2026", turbine=(), igniter=None, ash="2,0", header=H
     return "\n".join(lines) + "\n"
 
 
-def _day(burn=600, suctions=((1000, 4),), minutes=1440, day="05.12.2026"):
+def _day(burn=600, suctions=((1000, 4),), minutes=1440, day="05.12.2026", ash="2,0"):
     """A whole day: off, one long burn, off; suction runs as (start minute, length)."""
     states = [99] * 100 + [2] * 15 + [3] * 5 + [4] * (burn - 5) + [5] * 30
     states += [99] * (minutes - len(states))
     turbine = {start + i for start, length in suctions for i in range(length)}
-    return _log(states, day=day, turbine=turbine)
+    return _log(states, day=day, turbine=turbine, ash=ash)
 
 
 # ------------------------------------------------------------------ parsing
@@ -91,6 +91,30 @@ def test_summary_of_the_real_day():
     assert summary["cleanings"] == 4
     assert summary["ash_kg"] == 2.1 and summary["hopper_kg"] == 24.0
     assert summary["burn_minutes"] == 736
+
+
+def test_a_touch_set_to_french_writes_the_same_german_log():
+    """Discussion #218: Pellematic Condens 18 kW, Touch V4.04b set to French.
+
+    The column names are German all the same, the file comes with CRLF line
+    ends and a `?` for the degree sign. Four of the 16 ignitions take only
+    1-2 minutes; all four start right after a run-down (three other such
+    restarts take the full time).
+    """
+    text = (Path(__file__).parent.parent / "fixtures" / "log_touch_v404b_fr_2026_12_09.csv").read_bytes()
+    columns, rows = parse(text.decode("iso-8859-1"))
+    assert boilers(columns) == ["pe1"]
+
+    summary = summarize(columns, rows, "pe1")
+    assert summary["date"] == "2026-12-09"
+    assert summary["ignitions"] == 16 and summary["ignitions_failed"] == 0
+    assert summary["ignition_minutes"] == [8, 9, 9, 9, 10, 2, 1, 8, 2, 2, 8, 7, 9, 9, 7, 8]
+    assert summary["ignition_average"] == 6.8 and summary["ignition_longest"] == 10
+    assert summary["igniter_minutes"] == 108
+    assert summary["suctions"] == 1 and summary["suction_times"] == ["19:01"]
+    assert summary["suction_longest"] == 4
+    assert summary["cleanings"] == 1
+    assert summary["ash_kg"] == 3.6
 
 
 @pytest.mark.parametrize(
@@ -121,7 +145,7 @@ def test_boilers_are_sorted_by_number():
 
 
 def test_figures_whose_column_is_missing_are_none():
-    """Another firmware or language: what is there is used, the rest stays open."""
+    """Another firmware or boiler: what is there is used, the rest stays open."""
     header = "Datum ;Zeit ;a;b;c;d;e;f;g;h;PE1 Status;x;y;z;u;v;"
     summary = summarize(*parse(_log([99, 2, 2, 3, 4, 99], header=header)), "pe1")
 
@@ -444,6 +468,7 @@ def _monitor(text=None, error=None, stored=None):
     hub = MagicMock()
     hub.data = {}
     hub.fetch_daily_log = AsyncMock(return_value=text, side_effect=error)
+    hub.fetch_daily_log_file = AsyncMock(return_value=text)  # older firmware: see test_daily_log_file.py
     with patch("homeassistant.helpers.storage.Store"):
         monitor = DiagnosisMonitor(hass, hub, "entry", "Pellematic", notify=False)
     monitor.diagnosis = Diagnosis(stored, "en")
@@ -727,6 +752,53 @@ def test_no_ash_entity_without_the_ash_column():
 
     assert "sensor.pellematic_pe1_ash_fill" not in _entities(diagnosis)
     assert "sensor.pellematic_pe1_suctions_yesterday" in _entities(diagnosis)
+
+
+def test_a_pellematic_32_kw_with_four_circuits():
+    """Discussion #218: Pellematic 32 kW, Touch V4.04b, German, suction system, no ash box.
+
+    The widest log so far (four heating circuits, buffer, hot water, two
+    feed pumps before the boiler's columns). No ash box, no hopper and no
+    store set up: those columns stay constant, the ash at 0.
+    """
+    text = (Path(__file__).parent.parent / "fixtures" / "log_pellematic32_v404b_2026_12_09.csv").read_bytes()
+    columns, rows = parse(text.decode("iso-8859-1"))
+    assert boilers(columns) == ["pe1"]
+
+    summary = summarize(columns, rows, "pe1")
+    assert summary["date"] == "2026-12-09"
+    assert summary["ignitions"] == 7 and summary["ignitions_failed"] == 0
+    assert summary["ignition_minutes"] == [6, 4, 4, 3, 4, 4, 9]
+    assert summary["igniter_minutes"] == 34 and summary["burn_minutes"] == 846
+    assert summary["suctions"] == 3 and summary["suction_times"] == ["07:01", "14:33", "23:01"]
+    assert summary["suction_longest"] == 5
+    assert summary["cleanings"] == 2
+    assert summary["ash_kg"] == 0.0
+
+
+def test_a_compact_with_the_ash_measurement_off():
+    """Discussion #218: a Pellematic Compact on V4.02b, German, suction system.
+
+    The ash column is there but stays at 0.0 all day although the boiler
+    burned for almost seven hours: the measurement is off. The ash entity
+    then shows 0 kg, like the boiler (kept simple on purpose: an entity that
+    comes and goes is worse than a 0 nobody looks at).
+    """
+    text = (Path(__file__).parent.parent / "fixtures" / "log_compact_v402b_2026_12_09.csv").read_bytes()
+    diagnosis = Diagnosis({}, "en")
+    assert diagnosis.add_daily_log(text.decode("iso-8859-1"))
+    summary = diagnosis.daily_logs["pe1"].latest
+    assert summary["date"] == "2026-12-09"
+    assert summary["ignitions"] == 12 and summary["ignitions_failed"] == 0
+    assert summary["ignition_average"] == 7.2 and summary["burn_minutes"] == 408
+    assert summary["suctions"] == 2 and summary["suction_times"] == ["13:01", "19:01"]
+    assert summary["cleanings"] == 3
+    assert summary["ash_kg"] == 0.0
+
+    diagnosis.update({}, 0.0, "2026-12-10T08:00:00+01:00")
+    entities = _entities(diagnosis)
+    assert entities["sensor.pellematic_pe1_ash_fill"].native_value == 0.0
+    assert entities["sensor.pellematic_pe1_suctions_yesterday"].native_value == 2
 
 
 def test_every_log_entity_has_a_name_in_every_language():

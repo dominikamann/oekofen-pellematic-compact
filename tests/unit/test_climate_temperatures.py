@@ -94,3 +94,4 @@ def test_on_a_home_assistant_with_the_new_names_only_those_are_used():
             assert not {"_attr_current_temperature", "_attr_target_temperature"} & set(vars(entity))
     finally:
         importlib.reload(module)
+
