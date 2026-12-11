@@ -2,8 +2,10 @@
 import voluptuous as vol
 import urllib.request
 import json
+from urllib.parse import urlparse
 
 from homeassistant import config_entries
+from homeassistant.data_entry_flow import AbortFlow
 from typing import Any, Dict
 
 
@@ -63,9 +65,21 @@ STEP_USER_DATA_SCHEMA = vol.Schema(
     }
 )
 
-def host_valid(host):
-    """Return True if hostname or IP address is valid."""
-    return True
+def host_valid(host) -> bool:
+    """Return True if host looks like the heater's JSON URL: http(s), a host and no placeholder.
+
+    It does not ask the heater; a wrong password or port shows up as
+    cannot_connect or usage_page when the flow tries the URL.
+    """
+    url = str(host or "").strip()
+    if "[YOU" in url:  # DEFAULT_HOST, the form's placeholder
+        return False
+    try:
+        parsed = urlparse(url)
+        hostname = parsed.hostname
+    except ValueError:
+        return False
+    return parsed.scheme in ("http", "https") and bool(hostname)
 
 
 def charset_valid(charset: str) -> bool:
@@ -197,130 +211,59 @@ class OekofenPellematicCompactConfigFlow(config_entries.ConfigFlow, domain=DOMAI
         url += suffix
         return url
 
-    async def _async_discover_components(self, host: str) -> dict:
-        """Try to discover components from the API.
-        
+    def _fetch_api_data(self, host: str, user_old_firmware: bool | None = None):
+        """Ask the heater and work out how to talk to it (blocking).
+
         Args:
-            host: The host URL to connect to
-            
+            host: The JSON URL without ? or ??
+            user_old_firmware: None detects the suffix; True forces '??', False forces '?'
+                (a choice of the user is never overwritten)
+
         Returns:
-            Dictionary with discovered component counts
+            (data, charset, api_suffix, old_firmware); old_firmware means the
+            response has no metadata (bare values).
         """
-        try:
-            # Fetch data from API
-            data = await self.hass.async_add_executor_job(self._fetch_api_data, host)
-            
-            if not data:
-                return {}
-            
-            # Use the discovery function from __init__.py
-            from . import discover_components_from_api
-            discovered = discover_components_from_api(data)
-            
-            return discovered
-        except Exception as e:
-            import logging
-            _LOGGER = logging.getLogger(__name__)
-            _LOGGER.error("Failed to discover components: %s", e)
-            return {}
-    
-    def _fetch_api_data(self, host: str, detect_charset: bool = False, detect_api_suffix: bool = False, user_old_firmware: bool = None):
-        """Fetch data from the Pellematic API (blocking).
-        
-        Firmware detection logic:
-        - Modern firmware (v3.52+): '?' returns data WITH metadata (val, unit, factor)
-        - Old firmware (v3.10d-): '?' returns data WITHOUT metadata
-        
-        Args:
-            host: The host URL to connect to (without ? or ??)
-            detect_charset: If True, detect charset from response
-            detect_api_suffix: If True, detect optimal API suffix (? or ??)
-            user_old_firmware: User's manual old_firmware setting (None = auto-detect, True = force ??, False = force ?)
-            
-        Returns:
-            - dict: Parsed JSON data if detect_charset=False and detect_api_suffix=False
-            - tuple[dict, str]: (data, charset) if detect_charset=True and detect_api_suffix=False
-            - tuple[dict, str, str, bool]: (data, charset, api_suffix, old_firmware) if both detect flags are True
-        """
-        # If user manually specified old_firmware mode, respect it (never overwrite)
+        import logging
+        _LOGGER = logging.getLogger(__name__)
+
         if user_old_firmware is not None:
-            suffix_to_try = "??" if user_old_firmware else "?"
-            if detect_charset:
-                data, charset = self._fetch_with_suffix(host, suffix_to_try, detect_charset=True)
-                if detect_api_suffix:
-                    return data, charset, suffix_to_try, user_old_firmware
-                return data, charset
-            else:
-                data = self._fetch_with_suffix(host, suffix_to_try, detect_charset=False)
-                if detect_api_suffix:
-                    return data, suffix_to_try, user_old_firmware
-                return data
-        
-        # Auto-detect mode
-        # Try with current suffix first, or use default
-        suffix_to_try = self._api_suffix if hasattr(self, '_api_suffix') else DEFAULT_API_SUFFIX
-        
-        # If detecting API suffix, check metadata presence
-        if detect_api_suffix:
-            # Try with ? first to check for metadata
-            import logging
-            _LOGGER = logging.getLogger(__name__)
-            _LOGGER.debug("Auto-detecting firmware type by checking API response with '?'...")
+            suffix = "??" if user_old_firmware else "?"
+            data, charset = self._fetch_with_suffix(host, suffix, detect_charset=True)
+            return data, charset, suffix, user_old_firmware
+
+        _LOGGER.debug("Auto-detecting firmware type by checking API response with '?'...")
+        try:
+            data, charset = self._fetch_with_suffix(host, "?", detect_charset=True)
+        except Exception as err:
+            # '?' itself failed - fall back to '??' before giving up.
+            _LOGGER.warning("API '?' failed (%s) - trying '??' as fallback...", err)
             try:
-                data, charset_detected = self._fetch_with_suffix(host, "?", detect_charset=True)
+                data, charset = self._fetch_with_suffix(host, "??", detect_charset=True)
+            except Exception as err2:
+                _LOGGER.error("Failed to fetch API data with '?' and '??': %s", err2)
+                raise
+            _LOGGER.info("API '??' works while '?' failed - old firmware, suffix '??'")
+            return data, charset, "??", True
 
-                # Check if response contains metadata (val, unit, factor)
-                if api_response_has_metadata(data):
-                    # Modern firmware - has metadata with single ?
-                    _LOGGER.info("API response has metadata with '?' - modern firmware detected")
-                    if detect_charset:
-                        return data, charset_detected, "?", False  # old_firmware=False
-                    return data, "?", False
+        if api_response_has_metadata(data):
+            _LOGGER.info("API response has metadata with '?' - modern firmware detected")
+            return data, charset, "?", False
 
-                # Bare data on '?'. Suffix and metadata are independent (issue #191):
-                # only switch to '??' if it yields *richer* metadata. US 3.10 drops
-                # the connection on '??' and must keep '?'.
-                _LOGGER.info("API '?' returned bare data - probing '??' for richer metadata...")
-                double = None
-                try:
-                    double_data, double_charset = self._fetch_with_suffix(host, "??", detect_charset=True)
-                    if api_response_has_metadata(double_data):
-                        double = (double_data, double_charset)
-                except Exception as probe_err:
-                    _LOGGER.debug("API '??' probe failed: %s", probe_err)
-
-                if double is not None:
-                    _LOGGER.info("API '??' has richer metadata - old firmware, suffix '??'")
-                    if detect_charset:
-                        return double[0], double[1], "??", True
-                    return double[0], "??", True
-
-                _LOGGER.info("API '?' bare and '??' not richer/available - old firmware, keeping suffix '?'")
-                if detect_charset:
-                    return data, charset_detected, "?", True  # old_firmware=True (bare data)
-                return data, "?", True
-
-            except Exception as e:
-                import logging
-                _LOGGER = logging.getLogger(__name__)
-                # '?' itself failed - fall back to '??' before giving up.
-                _LOGGER.warning("API '?' failed (%s) - trying '??' as fallback...", e)
-                try:
-                    double_data, double_charset = self._fetch_with_suffix(host, "??", detect_charset=True)
-                except Exception as e2:
-                    _LOGGER.error("Failed to fetch API data with '?' and '??': %s", e2)
-                    raise
-                _LOGGER.info("API '??' works while '?' failed - old firmware, suffix '??'")
-                if detect_charset:
-                    return double_data, double_charset, "??", True
-                return double_data, "??", True
+        # Bare data on '?'. Suffix and metadata are independent (issue #191):
+        # only switch to '??' if it yields *richer* metadata. US 3.10 drops
+        # the connection on '??' and must keep '?'.
+        _LOGGER.info("API '?' returned bare data - probing '??' for richer metadata...")
+        try:
+            double_data, double_charset = self._fetch_with_suffix(host, "??", detect_charset=True)
+        except Exception as probe_err:
+            _LOGGER.debug("API '??' probe failed: %s", probe_err)
         else:
-            # Not detecting suffix - use existing one
-            if detect_charset:
-                data, charset = self._fetch_with_suffix(host, suffix_to_try, detect_charset=True)
-                return data, charset
-            else:
-                return self._fetch_with_suffix(host, suffix_to_try, detect_charset=False)
+            if api_response_has_metadata(double_data):
+                _LOGGER.info("API '??' has richer metadata - old firmware, suffix '??'")
+                return double_data, double_charset, "??", True
+
+        _LOGGER.info("API '?' bare and '??' not richer/available - old firmware, keeping suffix '?'")
+        return data, charset, "?", True
     
     def _fetch_with_suffix(self, host: str, suffix: str, detect_charset: bool = False):
         """Fetch data with specific API suffix (blocking).
@@ -436,7 +379,7 @@ class OekofenPellematicCompactConfigFlow(config_entries.ConfigFlow, domain=DOMAI
                     #   - None = auto-detect based on metadata presence
                     #   - True/False = use user's explicit choice (never overwrite)
                     data, suggested_charset, suggested_suffix, detected_old_firmware = await self.hass.async_add_executor_job(
-                        self._fetch_api_data, clean_host, True, True, user_provided_old_firmware if not should_auto_detect_old_firmware else None
+                        self._fetch_api_data, clean_host, user_provided_old_firmware if not should_auto_detect_old_firmware else None
                     )
                     
                     # Only override charset if user didn't explicitly change it from default
@@ -511,6 +454,8 @@ class OekofenPellematicCompactConfigFlow(config_entries.ConfigFlow, domain=DOMAI
                                 data=final_config
                             )
 
+                except AbortFlow:
+                    raise  # already configured: Home Assistant shows the abort, not a failed connection
                 except Exception as e:
                     import logging
                     _LOGGER = logging.getLogger(__name__)
@@ -603,7 +548,7 @@ class OekofenPellematicCompactConfigFlow(config_entries.ConfigFlow, domain=DOMAI
                     #   - If user changed it: use their choice (True/False)
                     #   - If user didn't change it: auto-detect (None)
                     data, suggested_charset, suggested_suffix, detected_old_firmware = await self.hass.async_add_executor_job(
-                        self._fetch_api_data, clean_host, True, True, user_old_firmware if old_firmware_manually_changed else None
+                        self._fetch_api_data, clean_host, user_old_firmware if old_firmware_manually_changed else None
                     )
                     
                     # Only override charset if user didn't manually change it
