@@ -32,6 +32,7 @@ A community integration that brings your **Ökofen** heating into **Home Assista
 - [Installation](#installation)
 - [Enable the JSON interface](#enable-the-json-interface)
 - [Configuration](#configuration)
+- [Actions](#actions)
 - [Diagnostics & Predictive Warnings](#-diagnostics--predictive-warnings)
 - [Dashboard example](#-dashboard-example)
 - [More values: heating curve, burner settings, ash level](#more-values-heating-curve-burner-settings-ash-level)
@@ -39,6 +40,7 @@ A community integration that brings your **Ökofen** heating into **Home Assista
 - [Changing the URL or password](#changing-the-url-or-password)
 - [Other programs on the same heater](#other-programs-on-the-same-heater)
 - [Tips: derived sensors](#tips-derived-sensors)
+- [Removing the integration](#removing-the-integration)
 - [Support and contributing](#support-and-contributing)
 
 ## Supported systems
@@ -88,10 +90,16 @@ water, buffer, solar, heat pump, ...) are detected automatically. Entities appea
 minute.
 
 If you add hardware later, for example a new heating circuit, call the action
-`oekofen_pellematic_compact.rediscover_components` - no need to re-add the integration.
+**Re-discover components** - no need to re-add the integration (see [Actions](#actions)).
 
-For a ready-made dashboard call the action `oekofen_pellematic_compact.generate_dashboard`, see
-[Dashboard](#-dashboard-example).
+## Actions
+
+Call them under **Developer tools → Actions**, or from automations and scripts.
+
+| Action | What it does | Fields |
+|---|---|---|
+| **Re-discover components** (`oekofen_pellematic_compact.rediscover_components`) | Asks the heater again which components it has (heating circuits, hot water, buffers, solar, heat pump, ...), stores the numbers and reloads the installation, so new hardware gets its entities. Reports an error if the installation is not loaded or the heater does not answer. | **Installation** (optional): the installation to update. Without it, every loaded installation. |
+| **Generate dashboard** (`oekofen_pellematic_compact.generate_dashboard`) | Returns a ready-made dashboard view for your installation. | Language, pellet price, ash box capacity, PIN for the controls, remove the PIN, save as file, installation - see **[docs/dashboard.md](docs/dashboard.md)** |
 
 ## 🩺 Diagnostics & Predictive Warnings
 
@@ -177,6 +185,20 @@ still or entities go `unavailable` now and then. What to look for and what to do
 Gas-equivalent volume, CO₂ avoided or cost per day are best built as Template Helpers on top
 of the pellet sensors, with constants that match your pellets and tariff. Example with the
 formula for m³ of natural gas: **[docs/derived-sensors.md](docs/derived-sensors.md)**
+
+## Removing the integration
+
+1. **Settings → Devices & services → Ökofen Pellematic & GreenFOX**, open the menu (⋮) of the
+   installation and choose **Delete**. Its devices and entities go, and so do the diagnosis
+   history and the PIN for the dashboard controls that the integration stored.
+2. If you installed it through the Marketplace, remove it there as well (**Settings →
+   Marketplace**) and restart Home Assistant. With a manual installation, delete the folder
+   `custom_components/oekofen_pellematic_compact` and restart.
+
+Not removed, because you made them yourself: the dashboard view you pasted, the file
+`oekofen_pellematic_dashboard.yaml` in the configuration folder if you saved the dashboard as a
+file, and automations or helpers that use the entities. If no other program uses it, you can
+switch the JSON interface off again on the Touch (see [Enable the JSON interface](#enable-the-json-interface)).
 
 ## Support and contributing
 

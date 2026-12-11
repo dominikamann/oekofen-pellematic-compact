@@ -19,17 +19,13 @@ rules:
   config-flow: done
   config-flow-test-coverage: done
   dependency-transparency: done
-  docs-actions:
-    status: todo
-    comment: docs/dashboard.md describes generate_dashboard and its fields; rediscover_components is only named in the README, its field only described in services.yaml.
+  docs-actions: done
   docs-conditions:
     status: exempt
     comment: The integration provides no conditions.
   docs-high-level-description: done
   docs-installation-instructions: done
-  docs-removal-instructions:
-    status: todo
-    comment: The README has no section on removing the integration.
+  docs-removal-instructions: done
   docs-triggers:
     status: exempt
     comment: The integration provides no triggers.
