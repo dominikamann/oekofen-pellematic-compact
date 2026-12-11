@@ -1032,9 +1032,19 @@ sections:
     heading: ⟦Verlauf⟧
     icon: mdi:chart-line
     heading_style: title
+  # The outside temperature changes by a few degrees in 48 h, boiler and flow by 40 or more. The
+  # lower part of the °C axis gives the span of the outside temperature (lowest -2 up to the next
+  # ten above highest +2, from the diagnosis sensor) three fine steps; above it every step is
+  # 10 K (issue #244). transform maps each value onto that axis in steps, label and tooltip
+  # formatters map back. Without the sensor, or when the fine steps would be 10 K or more
+  # (summer: the outside temperature reaches boiler and flow), every step is 10 K. Both ways the
+  # axis counts steps, because the card evaluates stepSize only once. The card caches transformed
+  # points, so no cache: a shifted span would put old points on the wrong scale. Needs
+  # apexcharts-card 2.5 (hass in EVAL:, min/max as functions, legend_value: raw).
   - type: custom:apexcharts-card
     graph_span: 48h
     update_interval: 5min
+    cache: false
     header:
       show: true
       title: ⟦Temperaturen 48 h⟧
@@ -1060,12 +1070,18 @@ sections:
       tooltip:
         x:
           format: dd.MM. HH:mm
+        y:
+          formatter: "EVAL:(u, o) => { if (u == null) return ''; const y = o.w.config.yaxis[o.w.globals.seriesYAxisReverseMap[o.seriesIndex]]; if (!y || y.id !== 't') return '<strong>' + Math.round(u) + ' %</strong>'; const h = [hass, (document.querySelector('home-assistant') || {}).hass].find((x) => x && x.states); const r = h && h.states['sensor.pellematic_system_outside_range_48h']; const lo = parseFloat(r && r.attributes.lowest), hi = parseFloat(r && r.attributes.highest); const top = Math.ceil((hi + 2) / 10) * 10, step = Math.max(1, Math.ceil((top - lo + 2) / 3)); const split = isFinite(lo) && isFinite(hi) && step < 10; const real = (u) => split ? (u <= 3 ? top - (3 - u) * step : top + (u - 3) * 10) : u * 10; return '<strong>' + real(u).toFixed(1) + ' °C</strong>'; }"
     yaxis:
     - id: t
-      decimals: 0
+      min: "EVAL:(m) => Math.floor(m)"
+      max: "EVAL:(m) => Math.ceil(m)"
       apex_config:
         title:
           text: °C
+        stepSize: 1
+        labels:
+          formatter: "EVAL:(u) => { const h = [hass, (document.querySelector('home-assistant') || {}).hass].find((x) => x && x.states); const r = h && h.states['sensor.pellematic_system_outside_range_48h']; const lo = parseFloat(r && r.attributes.lowest), hi = parseFloat(r && r.attributes.highest); const top = Math.ceil((hi + 2) / 10) * 10, step = Math.max(1, Math.ceil((top - lo + 2) / 3)); const split = isFinite(lo) && isFinite(hi) && step < 10; const real = (u) => split ? (u <= 3 ? top - (3 - u) * step : top + (u - 3) * 10) : u * 10; return Math.round(real(u)); }"
     - id: m
       x_if: sensor.pellematic_pe1_l_modulation
       opposite: true
@@ -1097,8 +1113,15 @@ sections:
         func: avg
         duration: 15min
       show:
-        legend_value: true
+        legend_value: raw
       yaxis_id: t
+      transform: &split |-
+        const r = hass.states['sensor.pellematic_system_outside_range_48h'];
+        const v = parseFloat(x), lo = parseFloat(r && r.attributes.lowest), hi = parseFloat(r && r.attributes.highest);
+        const top = Math.ceil((hi + 2) / 10) * 10, step = Math.max(1, Math.ceil((top - lo + 2) / 3));
+        if (!isFinite(v)) return x;
+        if (!isFinite(lo) || !isFinite(hi) || step >= 10) return v / 10;
+        return v <= top ? 3 - (top - v) / step : 3 + (v - top) / 10;
     - entity: sensor.pellematic_pu1_l_tpo_act
       x_each: pu
       name: ⟦Puffer oben⟧⟪pu⟫
@@ -1108,8 +1131,9 @@ sections:
         func: avg
         duration: 15min
       show:
-        legend_value: true
+        legend_value: raw
       yaxis_id: t
+      transform: *split
     - entity: sensor.pellematic_pu1_l_tpm_act
       x_each: pu
       name: ⟦Puffer mitte⟧⟪pu⟫
@@ -1119,8 +1143,9 @@ sections:
         func: avg
         duration: 15min
       show:
-        legend_value: true
+        legend_value: raw
       yaxis_id: t
+      transform: *split
     - entity: sensor.pellematic_hk1_l_flowtemp_act
       x_each: hk
       name: ⟦Vorlauf⟧⟪hk⟫
@@ -1130,8 +1155,9 @@ sections:
         func: avg
         duration: 15min
       show:
-        legend_value: true
+        legend_value: raw
       yaxis_id: t
+      transform: *split
     - entity: sensor.pellematic_ww1_l_ontemp_act
       x_each: ww
       name: ⟦Warmwasser⟧⟪ww⟫
@@ -1141,8 +1167,9 @@ sections:
         func: avg
         duration: 15min
       show:
-        legend_value: true
+        legend_value: raw
       yaxis_id: t
+      transform: *split
     - entity: sensor.pellematic_wp1_l_temp_flow_is
       x_each: wp
       name: ⟦Wärmepumpe⟧⟪wp⟫
@@ -1152,8 +1179,9 @@ sections:
         func: avg
         duration: 15min
       show:
-        legend_value: true
+        legend_value: raw
       yaxis_id: t
+      transform: *split
     - entity: sensor.pellematic_sk1_l_koll_temp
       x_each: sk
       name: ⟦Kollektor⟧⟪sk⟫
@@ -1163,8 +1191,9 @@ sections:
         func: avg
         duration: 15min
       show:
-        legend_value: true
+        legend_value: raw
       yaxis_id: t
+      transform: *split
     - entity: sensor.pellematic_system_l_ambient
       name: ⟦Außen⟧
       color: '#90A4AE'
@@ -1173,8 +1202,9 @@ sections:
         func: avg
         duration: 15min
       show:
-        legend_value: true
+        legend_value: raw
       yaxis_id: t
+      transform: *split
     grid_options:
       columns: full
   - type: custom:apexcharts-card

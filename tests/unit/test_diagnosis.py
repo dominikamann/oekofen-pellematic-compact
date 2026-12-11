@@ -659,6 +659,92 @@ def test_outside_sensor_in_the_sun():
     assert calm.findings() == []
 
 
+def _ambient(value):
+    return {"L_ambient": {"val": round(value * 10), "factor": 0.1}}
+
+
+def test_the_outside_range_of_the_last_48_hours():
+    """For the split axis of the dashboard's 48 h chart (issue #244)."""
+    ambient = AmbientHealth()
+    assert (ambient.lowest_48h, ambient.highest_48h, ambient.range_48h) == (None, None, None)
+
+    start = 100 * DAY
+    for hour, value in enumerate([3.0] * 10 + [-4.5] + [1.0] * 30 + [6.3] + [2.0] * 10):
+        ambient.update(_ambient(value), start + hour * 3600)
+        ambient.update(_ambient(value + 0.5), start + hour * 3600 + 1800)
+    # 52 hours: the first three are out of the window of 49 (the chart's 48 h reach into a 49th)
+    assert (ambient.lowest_48h, ambient.highest_48h, ambient.range_48h) == (-4.5, 6.8, 11.3)
+    assert len(ambient.hours) == 49
+
+    later = 13 * 3600  # the -4.5 hour falls out, the 6.3 hour stays
+    ambient.update(_ambient(2.0), start + 51 * 3600 + later)
+    assert (ambient.lowest_48h, ambient.highest_48h) == (1.0, 6.8)
+
+
+def test_the_outside_range_survives_a_restart_and_stored_garbage():
+    ambient = AmbientHealth()
+    for hour in range(5):
+        ambient.update(_ambient(hour), DAY + hour * 3600)
+    restored = AmbientHealth(ambient.as_dict())
+    assert (restored.lowest_48h, restored.highest_48h) == (0.0, 4.0)  # before the first reading
+    restored.update(_ambient(2), DAY + 5 * 3600)
+    assert (restored.lowest_48h, restored.highest_48h) == (0.0, 4.0)
+
+    for stored in ({"hours": "x"}, {"hours": [[1, None, 2], ["a", 1, 2], [1, 2], True]}, {"hours": [[1, True, 2]]}):
+        assert AmbientHealth(stored).hours == []
+
+
+def test_the_outside_range_leaves_out_sun_on_the_sensor():
+    ambient = AmbientHealth()
+    ambient.update(_ambient(8.0), DAY)
+    ambient.update(_ambient(19.0), DAY + 1800)  # +11 K in half an hour
+    ambient.update(_ambient(47.0), DAY + 2 * 3600)  # no weather here gives that
+    ambient.update(_ambient(9.0), DAY + 3 * 3600)
+    assert (ambient.lowest_48h, ambient.highest_48h) == (8.0, 9.0)
+    assert ambient.sun_days == [1]
+
+
+def test_bare_value_firmware_gets_no_outside_checks():
+    """Its L_ambient is in tenths with nothing saying so: 50 -> 110 would read as a 6 K jump."""
+    diagnosis = Diagnosis()
+    for day in range(3):
+        base = day * DAY + 7 * 3600
+        diagnosis.update({"system": {"L_ambient": 50}}, base, "x")
+        diagnosis.update({"system": {"L_ambient": 150}}, base + 2400, "x")
+    assert not [f for f in diagnosis.findings() if f["component"] == "system"]
+    assert diagnosis.ambient.range_48h is None
+
+    diagnosis.update({"system": {"L_ambient": {"val": 50, "factor": 0.1}}}, 3 * DAY, "x")
+    assert diagnosis.ambient.range_48h == 0.0
+
+
+def test_the_outside_range_ignores_readings_that_are_no_temperature():
+    ambient = AmbientHealth()
+    ambient.update({"L_ambient": {"val": -32768, "factor": 0.1, "max": 32767}}, DAY)
+    ambient.update({}, DAY + 60)
+    assert ambient.range_48h is None
+
+
+def test_the_outside_range_is_a_sensor_where_the_controller_reports_an_outside_temperature():
+    from unittest.mock import MagicMock
+
+    from custom_components.oekofen_pellematic_compact.diagnosis_entities import create_diagnosis_sensors
+
+    monitor = MagicMock()
+    monitor.diagnosis = Diagnosis()
+    ambient = {"val": 30, "unit": "°C", "factor": 0.1}
+    sensors = create_diagnosis_sensors("Pellematic", MagicMock(), {}, monitor, {"system": {"L_ambient": ambient}})
+    (span,) = [s for s in sensors if s.entity_id == "sensor.pellematic_system_outside_range_48h"]
+    assert span.unique_id == "pellematic_diagnosis_system_outside_range_48h"
+    monitor.diagnosis.ambient.update(_ambient(-1.5), DAY)
+    monitor.diagnosis.ambient.update(_ambient(6.0), DAY + 2 * 3600)
+    assert span.native_value == 7.5 and span.extra_state_attributes == {"lowest": -1.5, "highest": 6.0}
+
+    for system in ({}, {"L_ambient": 30}):  # none, or a bare value in tenths without anything saying so
+        without = create_diagnosis_sensors("Pellematic", MagicMock(), {}, monitor, {"system": system})
+        assert not [s for s in without if "outside_range" in s.entity_id]
+
+
 def test_heat_pump_short_cycling():
     pump = HeatPumpHealth()
     count, t = 1000, 0.0

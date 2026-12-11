@@ -863,6 +863,7 @@ sections:
   - type: custom:apexcharts-card
     graph_span: 48h
     update_interval: 5min
+    cache: false
     header:
       show: true
       title: Temperaturen 48 h
@@ -888,12 +889,18 @@ sections:
       tooltip:
         x:
           format: dd.MM. HH:mm
+        y:
+          formatter: 'EVAL:(u, o) => { if (u == null) return ''''; const y = o.w.config.yaxis[o.w.globals.seriesYAxisReverseMap[o.seriesIndex]]; if (!y || y.id !== ''t'') return ''<strong>'' + Math.round(u) + '' %</strong>''; const h = [hass, (document.querySelector(''home-assistant'') || {}).hass].find((x) => x && x.states); const r = h && h.states[''sensor.pellematic_system_outside_range_48h'']; const lo = parseFloat(r && r.attributes.lowest), hi = parseFloat(r && r.attributes.highest); const top = Math.ceil((hi + 2) / 10) * 10, step = Math.max(1, Math.ceil((top - lo + 2) / 3)); const split = isFinite(lo) && isFinite(hi) && step < 10; const real = (u) => split ? (u <= 3 ? top - (3 - u) * step : top + (u - 3) * 10) : u * 10; return ''<strong>'' + real(u).toFixed(1) + '' °C</strong>''; }'
     yaxis:
     - id: t
-      decimals: 0
+      min: EVAL:(m) => Math.floor(m)
+      max: EVAL:(m) => Math.ceil(m)
       apex_config:
         title:
           text: °C
+        stepSize: 1
+        labels:
+          formatter: 'EVAL:(u) => { const h = [hass, (document.querySelector(''home-assistant'') || {}).hass].find((x) => x && x.states); const r = h && h.states[''sensor.pellematic_system_outside_range_48h'']; const lo = parseFloat(r && r.attributes.lowest), hi = parseFloat(r && r.attributes.highest); const top = Math.ceil((hi + 2) / 10) * 10, step = Math.max(1, Math.ceil((top - lo + 2) / 3)); const split = isFinite(lo) && isFinite(hi) && step < 10; const real = (u) => split ? (u <= 3 ? top - (3 - u) * step : top + (u - 3) * 10) : u * 10; return Math.round(real(u)); }'
     - id: m
       opposite: true
       min: 0
@@ -923,8 +930,15 @@ sections:
         func: avg
         duration: 15min
       show:
-        legend_value: true
+        legend_value: raw
       yaxis_id: t
+      transform: |-
+        const r = hass.states['sensor.pellematic_system_outside_range_48h'];
+        const v = parseFloat(x), lo = parseFloat(r && r.attributes.lowest), hi = parseFloat(r && r.attributes.highest);
+        const top = Math.ceil((hi + 2) / 10) * 10, step = Math.max(1, Math.ceil((top - lo + 2) / 3));
+        if (!isFinite(v)) return x;
+        if (!isFinite(lo) || !isFinite(hi) || step >= 10) return v / 10;
+        return v <= top ? 3 - (top - v) / step : 3 + (v - top) / 10;
     - entity: sensor.pellematic_pu1_l_tpo_act
       name: Puffer oben
       color: '#FFA726'
@@ -933,8 +947,15 @@ sections:
         func: avg
         duration: 15min
       show:
-        legend_value: true
+        legend_value: raw
       yaxis_id: t
+      transform: |-
+        const r = hass.states['sensor.pellematic_system_outside_range_48h'];
+        const v = parseFloat(x), lo = parseFloat(r && r.attributes.lowest), hi = parseFloat(r && r.attributes.highest);
+        const top = Math.ceil((hi + 2) / 10) * 10, step = Math.max(1, Math.ceil((top - lo + 2) / 3));
+        if (!isFinite(v)) return x;
+        if (!isFinite(lo) || !isFinite(hi) || step >= 10) return v / 10;
+        return v <= top ? 3 - (top - v) / step : 3 + (v - top) / 10;
     - entity: sensor.pellematic_pu1_l_tpm_act
       name: Puffer mitte
       color: '#FFCA28'
@@ -943,8 +964,15 @@ sections:
         func: avg
         duration: 15min
       show:
-        legend_value: true
+        legend_value: raw
       yaxis_id: t
+      transform: |-
+        const r = hass.states['sensor.pellematic_system_outside_range_48h'];
+        const v = parseFloat(x), lo = parseFloat(r && r.attributes.lowest), hi = parseFloat(r && r.attributes.highest);
+        const top = Math.ceil((hi + 2) / 10) * 10, step = Math.max(1, Math.ceil((top - lo + 2) / 3));
+        if (!isFinite(v)) return x;
+        if (!isFinite(lo) || !isFinite(hi) || step >= 10) return v / 10;
+        return v <= top ? 3 - (top - v) / step : 3 + (v - top) / 10;
     - entity: sensor.pellematic_hk1_l_flowtemp_act
       name: Vorlauf
       color: '#26C6DA'
@@ -953,8 +981,15 @@ sections:
         func: avg
         duration: 15min
       show:
-        legend_value: true
+        legend_value: raw
       yaxis_id: t
+      transform: |-
+        const r = hass.states['sensor.pellematic_system_outside_range_48h'];
+        const v = parseFloat(x), lo = parseFloat(r && r.attributes.lowest), hi = parseFloat(r && r.attributes.highest);
+        const top = Math.ceil((hi + 2) / 10) * 10, step = Math.max(1, Math.ceil((top - lo + 2) / 3));
+        if (!isFinite(v)) return x;
+        if (!isFinite(lo) || !isFinite(hi) || step >= 10) return v / 10;
+        return v <= top ? 3 - (top - v) / step : 3 + (v - top) / 10;
     - entity: sensor.pellematic_ww1_l_ontemp_act
       name: Warmwasser
       color: '#42A5F5'
@@ -963,8 +998,15 @@ sections:
         func: avg
         duration: 15min
       show:
-        legend_value: true
+        legend_value: raw
       yaxis_id: t
+      transform: |-
+        const r = hass.states['sensor.pellematic_system_outside_range_48h'];
+        const v = parseFloat(x), lo = parseFloat(r && r.attributes.lowest), hi = parseFloat(r && r.attributes.highest);
+        const top = Math.ceil((hi + 2) / 10) * 10, step = Math.max(1, Math.ceil((top - lo + 2) / 3));
+        if (!isFinite(v)) return x;
+        if (!isFinite(lo) || !isFinite(hi) || step >= 10) return v / 10;
+        return v <= top ? 3 - (top - v) / step : 3 + (v - top) / 10;
     - entity: sensor.pellematic_system_l_ambient
       name: Außen
       color: '#90A4AE'
@@ -973,8 +1015,15 @@ sections:
         func: avg
         duration: 15min
       show:
-        legend_value: true
+        legend_value: raw
       yaxis_id: t
+      transform: |-
+        const r = hass.states['sensor.pellematic_system_outside_range_48h'];
+        const v = parseFloat(x), lo = parseFloat(r && r.attributes.lowest), hi = parseFloat(r && r.attributes.highest);
+        const top = Math.ceil((hi + 2) / 10) * 10, step = Math.max(1, Math.ceil((top - lo + 2) / 3));
+        if (!isFinite(v)) return x;
+        if (!isFinite(lo) || !isFinite(hi) || step >= 10) return v / 10;
+        return v <= top ? 3 - (top - v) / step : 3 + (v - top) / 10;
     grid_options:
       columns: full
   - type: custom:apexcharts-card

@@ -30,6 +30,7 @@ from .diagnosis import (
     NO_MESSAGES,
     STATUS_OPTIONS,
     DiagnosisMonitor,
+    _has_metadata,
     has_curve_inputs,
     is_problem,
     utc_iso,
@@ -346,6 +347,16 @@ def create_diagnosis_sensors(hub_name, hub, device_info, monitor: DiagnosisMonit
                 unit=UnitOfTime.MINUTES, icon="mdi:timer-outline",
                 device_class=SensorDeviceClass.DURATION,
             ))
+    system = data.get("system")
+    if isinstance(system, dict) and _has_metadata(system.get("L_ambient")):
+        # The span the dashboard's 48 h chart gives a finer part of its axis (issue #244). Not on
+        # firmware without metadata: its bare L_ambient is in tenths and nothing says so.
+        entities.append(DiagnosisValueSensor(
+            *args, "system", "outside_range_48h",
+            value=lambda d: d.ambient.range_48h,
+            attributes=lambda d: {"lowest": d.ambient.lowest_48h, "highest": d.ambient.highest_48h},
+            unit=UnitOfTemperature.KELVIN, icon="mdi:thermometer-lines",
+        ))
     for name, hk in _components(data, "hk"):
         if not has_curve_inputs(hk, data.get("system")):
             continue

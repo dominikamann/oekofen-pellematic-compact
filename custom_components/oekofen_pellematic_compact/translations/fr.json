@@ -56,6 +56,9 @@
       "message_count": {
         "name": "Messages au total"
       },
+      "outside_range_48h": {
+        "name": "Amplitude température extérieure 48 h"
+      },
       "flue_gas_index": {
         "name": "Pellematic {number} indice extracteur de fumées"
       },
