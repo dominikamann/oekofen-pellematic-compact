@@ -1,6 +1,6 @@
 # Ökofen Pellematic & GreenFOX Integration for Home Assistant
 
-[![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5.svg?style=flat-square)](https://github.com/hacs/integration)
+[![Marketplace](https://img.shields.io/badge/Marketplace-Default-41BDF5.svg?style=flat-square)](https://www.hacs.xyz/docs/marketplace/)
 [![GitHub release](https://img.shields.io/github/v/release/dominikamann/oekofen-pellematic-compact?style=flat-square)](https://github.com/dominikamann/oekofen-pellematic-compact/releases)
 [![Since](https://img.shields.io/badge/since-2022-8A2BE2.svg?style=flat-square)](https://github.com/dominikamann/oekofen-pellematic-compact/commit/0aa1ab7c30a2fa58399ab335612a8fba13ac6f74)
 [![Tests](https://img.shields.io/github/actions/workflow/status/dominikamann/oekofen-pellematic-compact/tests.yml?branch=main&label=tests&style=flat-square)](https://github.com/dominikamann/oekofen-pellematic-compact/actions/workflows/tests.yml)
@@ -60,9 +60,9 @@ fastest way to get it supported, heat pumps most of all.
 
 ## Installation
 
-**HACS (recommended)**
+**Marketplace (recommended)**
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=dominikamann&repository=oekofen-pellematic-compact&category=integration)
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=dominikamann&repository=oekofen-pellematic-compact&category=integration)
 
 Open the link above, download the integration and restart Home Assistant.
 
@@ -131,7 +131,7 @@ glance, pellet store with its range, the heating curve the integration learned f
 flow check and the history. The action **Generate dashboard** builds it for your installation:
 only the components you have (boiler, heat pump, buffer, several heating circuits, solar), with
 your entity IDs, in German, English or French. It only needs button-card and apexcharts-card (2.5 or newer)
-from HACS.
+from the Marketplace.
 
 ![Heating circuit analysis and diagnostics](docs/images/dashboard-analysis.png)
 

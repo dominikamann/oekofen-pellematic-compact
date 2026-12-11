@@ -53,7 +53,7 @@ The dashboard is a snapshot: after adding a component (and running the
 ## Requirements
 
 - This integration, **v4.8 or newer**
-- Two frontend cards from HACS:
+- Two frontend cards from the Marketplace:
   - [button-card](https://github.com/custom-cards/button-card)
   - [apexcharts-card](https://github.com/RomRider/apexcharts-card), **version 2.5 or newer**: the
     48 h temperature chart reads the integration's values in its own code, which older versions
@@ -70,7 +70,7 @@ It takes about five minutes.
 
 ### 1. Install the two cards
 
-In HACS search for **button-card** and **apexcharts-card**, download both (or update
+In the Marketplace (Settings → Marketplace) search for **button-card** and **apexcharts-card**, download both (or update
 apexcharts-card to 2.5 or newer) and reload the browser (Ctrl+F5 or ⌘⇧R). Without them the dashboard shows "Custom element doesn't exist".
 
 ### 2. Generate the view
@@ -169,7 +169,7 @@ Changes you made by hand are not carried over, so keep them in a separate view o
 | What you see | Reason and remedy |
 |---|---|
 | "Custom element doesn't exist: button-card" (or apexcharts-card) | The card is not installed or the browser still has the old page: step 1, then reload |
-| The 48 h temperature chart shows a configuration error | apexcharts-card is older than 2.5: update it in HACS, then reload the browser |
+| The 48 h temperature chart shows a configuration error | apexcharts-card is older than 2.5: update it in the Marketplace, then reload the browser |
 | The action answers "no values of a boiler, heat pump or heating circuit found" | The entities have no values yet, right after installing or restarting. Wait a minute and try again |
 | "config_entry_id is needed" | You have more than one Ökofen installation: choose which one in the field **Installation** |
 | A card or row you expected is missing | The entity behind it is disabled, or your firmware does not report the value. Enable the entity and generate again |
