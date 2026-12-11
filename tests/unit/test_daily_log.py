@@ -230,7 +230,12 @@ def _midnight_days(*fills, first=1, **day):
 
 
 def test_every_real_file_ends_with_one_line_of_the_next_day_at_midnight():
-    for name in ("log_yesterday_2026_12_05.csv", "log_touch_v300b_2026_12_08.csv", "log_touch_v404b_fr_2026_12_09.csv"):
+    for name in (
+        "log_yesterday_2026_12_05.csv",
+        "log_touch_v300b_2026_12_08.csv",
+        "log_touch_v404b_fr_2026_12_09.csv",
+        "log_touch_v310d_2026_12_10.csv",
+    ):
         text = (Path(__file__).parent.parent / "fixtures" / name).read_text(encoding="iso-8859-1")
         last = [line for line in text.splitlines() if line.strip()][-1]
         assert last.split(";")[1].startswith("00:00"), name
@@ -924,6 +929,32 @@ def test_a_compact_with_the_ash_measurement_off():
     entities = _entities(diagnosis)
     assert entities["sensor.pellematic_pe1_ash_fill"].native_value == 0.0
     assert entities["sensor.pellematic_pe1_suctions_yesterday"].native_value == 2
+
+
+def test_a_touch_v310d_with_a_tank_of_another_make():
+    """Discussion #218: Pellematic PE15, Touch V3.10d, German, suction from a tank not made by Ökofen.
+
+    The log has no ash column, so the ash stays unknown (None) and no ash
+    entity is created; the hopper weight column stays at 0.
+    """
+    text = (Path(__file__).parent.parent / "fixtures" / "log_touch_v310d_2026_12_10.csv").read_bytes()
+    diagnosis = Diagnosis({}, "en")
+    assert diagnosis.add_daily_log(text.decode("iso-8859-1"))
+    summary = diagnosis.daily_logs["pe1"].latest
+    assert summary["date"] == "2026-12-10"
+    assert summary["ignitions"] == 4 and summary["ignitions_failed"] == 0
+    assert summary["ignition_minutes"] == [13, 3, 3, 2]
+    assert summary["ignition_average"] == 5.2 and summary["ignition_longest"] == 13
+    assert summary["igniter_minutes"] == 21 and summary["burn_minutes"] == 231
+    assert summary["suctions"] == 1 and summary["suction_times"] == ["15:01"]
+    assert summary["suction_lengths"] == [2] and summary["suction_from_start"] is False
+    assert summary["cleanings"] == 0
+    assert summary["ash_kg"] is None and summary["hopper_kg"] == 0.0
+
+    diagnosis.update({}, 0.0, "2026-12-11T08:00:00+01:00")
+    entities = _entities(diagnosis)
+    assert entities["sensor.pellematic_pe1_suctions_yesterday"].native_value == 1
+    assert "sensor.pellematic_pe1_ash_fill" not in entities
 
 
 def test_every_log_entity_has_a_name_in_every_language():
