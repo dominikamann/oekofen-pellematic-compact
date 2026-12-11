@@ -163,7 +163,7 @@ async def async_setup_entry(
 ) -> None:
     """Setup entry using dynamic discovery."""
     hub_name = entry.data[CONF_NAME]
-    hub = hass.data[DOMAIN][hub_name]["hub"]
+    hub = entry.runtime_data.hub
             
     _LOGGER.debug("Setup entry %s %s", hub_name, hub)
 
@@ -227,7 +227,7 @@ async def async_setup_entry(
             except Exception as e:
                 _LOGGER.error("Failed to create error sensor %d: %s", error_count, e)
 
-        monitor = hass.data[DOMAIN][hub_name].get("diagnosis")
+        monitor = entry.runtime_data.diagnosis
         if monitor is not None:
             entities.extend(create_diagnosis_sensors(hub_name, hub, device_info, monitor, data))
 

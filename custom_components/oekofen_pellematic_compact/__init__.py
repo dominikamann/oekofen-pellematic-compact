@@ -3,6 +3,7 @@ import asyncio
 import logging
 import re
 import time
+from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Optional, Callable, Any, Dict, Set
 from collections.abc import Awaitable
@@ -84,9 +85,17 @@ CONFIG_SCHEMA = vol.Schema(
 PLATFORMS = ["sensor", "binary_sensor", "select", "number", "climate", "button", "switch", "lock"]
 
 
+@dataclass
+class PellematicData:
+    """What one installation keeps while it is loaded (ConfigEntry.runtime_data)."""
+
+    hub: "PellematicHub"
+    diagnosis: Any = None  # DiagnosisMonitor, once started
+    dashboard: dict = field(default_factory=lambda: {"lock": None})  # shared by switch and lock
+
+
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Set up the Ökofen Pellematic component."""
-    hass.data[DOMAIN] = {}
     return True
 
 
@@ -588,7 +597,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # Continue anyway - platforms will retry later
 
     # Register the hub.
-    hass.data[DOMAIN][name] = {"hub": hub}
+    entry.runtime_data = PellematicData(hub=hub)
 
     from .diagnosis import DiagnosisMonitor
 
@@ -597,7 +606,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         notify=entry.data.get(CONF_NOTIFICATIONS, DEFAULT_NOTIFICATIONS),
     )
     await diagnosis.async_start()
-    hass.data[DOMAIN][name]["diagnosis"] = diagnosis
+    entry.runtime_data.diagnosis = diagnosis
 
     # Run one-time entity ID migration and entity ID warning check.
     # Flags are persisted in entry.data so each check runs at most once.
@@ -866,7 +875,7 @@ async def rediscover_and_update_entry(hass: HomeAssistant, entry: ConfigEntry) -
     """Re-discover components and update config entry."""
     try:
         hub_name = entry.data[CONF_NAME]
-        hub = hass.data[DOMAIN][hub_name]["hub"]
+        hub = entry.runtime_data.hub
         
         # Fetch latest data
         await hub.fetch_pellematic_data()
@@ -914,10 +923,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER.error("Failed to unload some platforms for '%s'", name)
         return False
 
-    diagnosis = hass.data[DOMAIN][entry.data["name"]].get("diagnosis")
+    diagnosis = entry.runtime_data.diagnosis
     if diagnosis is not None:
         await diagnosis.async_stop()
-    hass.data[DOMAIN].pop(entry.data["name"])
     _LOGGER.info("Successfully unloaded Ökofen Pellematic integration '%s'", name)
     return True
 

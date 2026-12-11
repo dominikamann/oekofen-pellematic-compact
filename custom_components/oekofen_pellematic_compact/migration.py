@@ -531,8 +531,8 @@ def get_api_data_for_entry(hass: HomeAssistant, entry: ConfigEntry) -> dict | No
     from .const import DOMAIN
 
     try:
-        hub = hass.data[DOMAIN][entry.data["name"]]["hub"]
-    except (KeyError, TypeError):
+        hub = entry.runtime_data.hub
+    except AttributeError:
         return None
     return getattr(hub, "data", None) or None
 
