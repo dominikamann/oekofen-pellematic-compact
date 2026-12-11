@@ -18,8 +18,8 @@ async def async_setup_entry(
 ) -> None:
     """Set up the 'maintenance done' button of each Pellematic."""
     hub_name = entry.data[CONF_NAME]
-    hub = hass.data[DOMAIN][hub_name]["hub"]
-    monitor = hass.data[DOMAIN][hub_name].get("diagnosis")
+    hub = entry.runtime_data.hub
+    monitor = entry.runtime_data.diagnosis
 
     device_info = {
         "identifiers": {(DOMAIN, hub_name)},

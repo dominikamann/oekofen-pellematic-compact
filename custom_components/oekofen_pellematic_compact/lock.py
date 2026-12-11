@@ -13,7 +13,7 @@ lock through the lock: it collapses the controls, and the switch closes the
 lock (`switch.py`). The lock also closes by itself after a while and at every
 start.
 
-Switch and lock find each other through `hass.data`, and the action takes the
+Switch and lock find each other through the entry's `runtime_data`, and the action takes the
 lock's entity ID from the entity itself: both may be renamed by the user, and
 the registry may have given them another ID than the one asked for.
 """
@@ -88,9 +88,9 @@ class PinStore:
         await self._store.async_remove()
 
 
-def dashboard_state(hass: HomeAssistant, hub_name: str) -> dict:
+def dashboard_state(entry: ConfigEntry) -> dict:
     """What switch and lock of one installation share."""
-    return hass.data[DOMAIN][hub_name].setdefault("dashboard", {"lock": None})
+    return entry.runtime_data.dashboard
 
 
 async def async_setup_entry(
@@ -101,7 +101,7 @@ async def async_setup_entry(
     hub_name = entry.data[CONF_NAME]
     pins = PinStore(hass, entry.entry_id)
     await pins.async_load()
-    state = dashboard_state(hass, hub_name)
+    state = dashboard_state(entry)
     state.update({"pins": pins, "add": async_add_entities})
     if pins.has_pin:
         _add_lock(hub_name, state)
@@ -146,7 +146,7 @@ async def async_set_pin(hass: HomeAssistant, entry: ConfigEntry, pin: str) -> st
     """Set or change the PIN, create the lock if there is none. Returns its real entity ID."""
     hub_name = entry.data[CONF_NAME]
     async_check_lock_usable(hass, entry)
-    state = dashboard_state(hass, hub_name)
+    state = dashboard_state(entry)
     await state["pins"].async_set(pin)
     entity: Optional[DashboardControlsLock] = state.get("lock")
     if entity is None:
@@ -165,7 +165,7 @@ async def async_set_pin(hass: HomeAssistant, entry: ConfigEntry, pin: str) -> st
 async def async_remove_pin(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Forget the PIN and remove the lock."""
     hub_name = entry.data[CONF_NAME]
-    state = dashboard_state(hass, hub_name)
+    state = dashboard_state(entry)
     await state["pins"].async_remove()
     existing = _registry_entry(hass, hub_name)
     if existing is not None:

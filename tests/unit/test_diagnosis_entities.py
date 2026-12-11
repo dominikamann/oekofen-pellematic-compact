@@ -45,7 +45,7 @@ async def _setup(hass, data):
 
 
 async def _poll(hass, data):
-    hub = hass.data[DOMAIN]["Pellematic"]["hub"]
+    hub = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.hub
     with patch(FETCH, return_value=data):
         await hub.async_refresh_api_data()
         await hass.async_block_till_done()
@@ -116,7 +116,7 @@ async def test_pellet_installation(hass, enable_custom_integrations):
     assert [(e.data["code"], e.data["active"]) for e in findings][-1] == ("boiler_message", False)
     assert hass.states.get("binary_sensor.pellematic_diagnosis_problem").state == "off"
 
-    monitor = hass.data[DOMAIN]["Pellematic"]["diagnosis"]
+    monitor = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.diagnosis
     monitor.diagnosis.heater("pe1").full_load_seconds = 1900 * 3600
     await _poll(hass, cleared)
     assert hass.states.get("sensor.pellematic_diagnosis").state == "maintenance_due"
@@ -232,7 +232,7 @@ async def test_heating_curve_sensors(hass, enable_custom_integrations):
     # With a determined curve the figures appear.
     from tests.unit.test_diagnosis_curve import WINTER, _feed
 
-    monitor = hass.data[DOMAIN]["Pellematic"]["diagnosis"]
+    monitor = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.diagnosis
     _feed(monitor.diagnosis.curve("hk1"), WINTER, surplus=6.0, source_above=10.0)
     await _poll(hass, load_fixture("api_response_ext_zx.json"))
     slope = hass.states.get("sensor.pellematic_hk1_heating_curve_slope")
@@ -285,3 +285,22 @@ def test_heating_curve_translations_exist_in_every_language():
         for kind in ("heating_curve_slope", "circuit_type", "flow_surplus"):
             assert "{number}" in sensors[kind]["name"], (path.name, kind)
         assert set(sensors["circuit_type"]["state"]) == {"mixed", "unmixed"}, path.name
+
+
+async def test_the_entry_carries_hub_diagnosis_and_dashboard_state(hass, enable_custom_integrations):
+    """Bronze runtime-data: what an installation keeps lives on its config entry, not in hass.data."""
+    from custom_components.oekofen_pellematic_compact import PellematicData
+
+    entry = await _setup(hass, load_fixture("api_response_ext_zx.json"))
+    data = entry.runtime_data
+    assert isinstance(data, PellematicData)
+    assert data.hub.data and data.diagnosis is not None
+    assert data.dashboard["lock"] is None and "pins" in data.dashboard  # the lock platform filled it
+    assert DOMAIN not in hass.data or "Pellematic" not in hass.data[DOMAIN]
+
+    from unittest.mock import AsyncMock
+
+    stop = AsyncMock(wraps=data.diagnosis.async_stop)
+    with patch.object(data.diagnosis, "async_stop", stop):
+        assert await hass.config_entries.async_unload(entry.entry_id)
+    stop.assert_awaited_once()

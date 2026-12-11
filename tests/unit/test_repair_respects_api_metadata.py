@@ -20,6 +20,7 @@ import pytest
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.oekofen_pellematic_compact import PellematicData
 from custom_components.oekofen_pellematic_compact.const import DOMAIN
 from custom_components.oekofen_pellematic_compact.migration import (
     _looks_like_legacy_binary_sensor,
@@ -98,7 +99,7 @@ async def test_refresh_does_not_flag_modulation_pump(hass):
     class _Hub:
         data = API_DATA
 
-    hass.data.setdefault(DOMAIN, {})["Pellematic"] = {"hub": _Hub()}
+    config_entry.runtime_data = PellematicData(hub=_Hub())
 
     with patch(
         "homeassistant.helpers.issue_registry.async_create_issue"
@@ -141,7 +142,7 @@ async def test_fix_flow_does_not_delete_modulation_pump(hass):
     class _Hub:
         data = API_DATA
 
-    hass.data.setdefault(DOMAIN, {})["Pellematic"] = {"hub": _Hub()}
+    config_entry.runtime_data = PellematicData(hub=_Hub())
 
     flow = FixLegacyBinarySensorsFlow(entry_id=config_entry.entry_id)
     flow.hass = hass

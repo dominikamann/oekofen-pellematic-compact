@@ -51,7 +51,7 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     hub_name = entry.data[CONF_NAME]
-    hub = hass.data[DOMAIN][hub_name]["hub"]
+    hub = entry.runtime_data.hub
     
     num_heating_circuit = entry.data.get(CONF_NUM_OF_HEATING_CIRCUIT, 1)
 

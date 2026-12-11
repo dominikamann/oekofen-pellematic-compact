@@ -32,7 +32,7 @@ def _data(fixture="api_response_ext_zx.json"):
 
 
 def _monitor(hass):
-    return hass.data[DOMAIN]["Pellematic"]["diagnosis"]
+    return hass.config_entries.async_entries(DOMAIN)[0].runtime_data.diagnosis
 
 
 def _stored(hass_storage, entry):
