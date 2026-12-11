@@ -8,9 +8,7 @@
 # the heater in a library published on PyPI.
 rules:
   # Bronze
-  action-setup:
-    status: todo
-    comment: The actions are registered in async_setup_entry; they belong in async_setup.
+  action-setup: done
   appropriate-polling:
     status: todo
     comment: The poll interval (default 30 s) is a field of the setup and reconfigure dialogs; the rule wants a fixed interval chosen by the developer.
