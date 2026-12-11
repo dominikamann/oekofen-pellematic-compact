@@ -130,7 +130,7 @@ A dashboard view that puts the integration's values and diagnostics to work: sys
 glance, pellet store with its range, the heating curve the integration learned from your data, a
 flow check and the history. The action **Generate dashboard** builds it for your installation:
 only the components you have (boiler, heat pump, buffer, several heating circuits, solar), with
-your entity IDs, in German, English or French. It only needs button-card and apexcharts-card
+your entity IDs, in German, English or French. It only needs button-card and apexcharts-card (2.5 or newer)
 from HACS.
 
 ![Heating circuit analysis and diagnostics](docs/images/dashboard-analysis.png)

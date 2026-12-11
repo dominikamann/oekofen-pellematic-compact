@@ -56,6 +56,9 @@
       "message_count": {
         "name": "Meldungen gesamt"
       },
+      "outside_range_48h": {
+        "name": "Außentemperatur Spanne 48 h"
+      },
       "flue_gas_index": {
         "name": "Pellematic {number} Saugzug-Index"
       },

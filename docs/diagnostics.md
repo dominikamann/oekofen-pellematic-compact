@@ -90,6 +90,7 @@ With the ash measurement switched off on the Touch the count stays at 0, and so 
 | `sensor.<name>_hk1_heating_curve_slope` | Slope of the heating curve as the controller applies it, read back from the set points (experimental). Attributes: `status`, `base_point`, `offset`, `flow_at_0`, `flow_at_minus_10`, `scatter`, `heating_hours`, `outdoor_min` / `outdoor_max`, `configured_slope` where the firmware reports it, and `room_influence` where an Ökofen room sensor moves the set point and its part could be worked out |
 | `sensor.<name>_hk1_circuit_type` | `mixed` or `unmixed`; no value while that is not clear yet (experimental) |
 | `sensor.<name>_hk1_flow_surplus` | How far the flow temperature sits above its set point on average while heating, in K (experimental) |
+| `sensor.<name>_system_outside_range_48h` | Span of the outside temperature over the last 48 h in K (firmware with metadata only). Attributes: `lowest`, `highest` (hourly, kept over a restart). The dashboard's 48 h chart uses them to give the outside temperature a finer part of its °C axis |
 
 All numeric sensors keep long-term statistics, so you can follow the trend over years.
 

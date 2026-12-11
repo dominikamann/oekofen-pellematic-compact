@@ -261,6 +261,7 @@ AMBIENT_MAX_PLAUSIBLE = 45
 AMBIENT_MAX_RISE_PER_HOUR = 6
 AMBIENT_SUN_DAYS = 3  # days with implausible readings within AMBIENT_WINDOW_DAYS
 AMBIENT_WINDOW_DAYS = 30
+AMBIENT_RANGE_HOURS = 49  # hours whose readings count: the 48 h of the dashboard's chart reach into a 49th
 
 # Heat pump (experimental)
 WP_STARTS_NOTICE = 15
@@ -513,6 +514,11 @@ def _number(raw: Any) -> Optional[float]:
         return value * float(factor) if factor is not None else value
     except (TypeError, ValueError):
         return value
+
+
+def _is_number(value: Any) -> bool:
+    """A finite int or float from a stored state (bool is no number here)."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def _has_metadata(raw: Any) -> bool:
@@ -1743,16 +1749,57 @@ def seed_curve_from_history(curve: CurveHealth, rows: dict[str, list[tuple[float
 
 
 class AmbientHealth:
-    """Outside sensor (`system.L_ambient`): readings no weather can produce."""
+    """Outside sensor (`system.L_ambient`): readings no weather can produce.
+
+    Also keeps the lowest and highest reading of each hour for the last 48 h:
+    the dashboard's temperature chart spreads the outside temperature over a
+    finer part of its axis and needs that span (issue #244). Stored, so that a
+    restart does not empty it; readings this class takes for sun on the sensor
+    are left out, one of them would make the span useless for two days.
+    """
 
     def __init__(self, stored: Optional[dict] = None) -> None:
         stored = stored or {}
         self.sun_days: list[int] = stored.get("sun_days", [])
+        self.hours: list[list[float]] = [  # [hour since epoch, lowest, highest]
+            [int(h[0]), float(h[1]), float(h[2])]
+            for h in stored.get("hours", [])
+            if isinstance(h, list) and len(h) == 3 and all(_is_number(v) for v in h)
+        ] if isinstance(stored.get("hours"), list) else []
         self._samples: list[tuple[float, float]] = []
-        self._now = 0.0
+        # Until the first reading, the end of the newest stored hour: a restart shows the span at once.
+        self._now = (max(h[0] for h in self.hours) + 1) * 3600 - 1 if self.hours else 0.0
 
     def as_dict(self) -> dict:
-        return {"sun_days": self.sun_days}
+        return {"sun_days": self.sun_days, "hours": self.hours}
+
+    def _recent_hours(self) -> list[list[float]]:
+        current = int(self._now // 3600)
+        return [h for h in self.hours if current - AMBIENT_RANGE_HOURS < h[0] <= current]
+
+    @property
+    def lowest_48h(self) -> Optional[float]:
+        hours = self._recent_hours()
+        return round(min(h[1] for h in hours), 1) if hours else None
+
+    @property
+    def highest_48h(self) -> Optional[float]:
+        hours = self._recent_hours()
+        return round(max(h[2] for h in hours), 1) if hours else None
+
+    @property
+    def range_48h(self) -> Optional[float]:
+        low, high = self.lowest_48h, self.highest_48h
+        return round(high - low, 1) if low is not None and high is not None else None
+
+    def _track_hour(self, temp: float) -> None:
+        hour = int(self._now // 3600)
+        if self.hours and self.hours[-1][0] == hour:
+            entry = self.hours[-1]
+            entry[1], entry[2] = min(entry[1], temp), max(entry[2], temp)
+        else:
+            self.hours.append([hour, temp, temp])
+        self.hours = self._recent_hours()
 
     def update(self, system: dict, now: float) -> None:
         self._now = now
@@ -1765,6 +1812,8 @@ class AmbientHealth:
             day = int(now // DAY)
             if day not in self.sun_days:
                 self.sun_days.append(day)
+        else:
+            self._track_hour(temp)
         today = int(now // DAY)
         self.sun_days = [d for d in self.sun_days if today - d < AMBIENT_WINDOW_DAYS]
 
@@ -2165,8 +2214,11 @@ class Diagnosis:
             elif re.fullmatch(r"sk\d+", name):
                 self.solar.setdefault(name, SolarHealth()).update(values, now)
             elif name == "system":
-                self.has_ambient = "L_ambient" in values
-                self.ambient.update(values, now)
+                # Firmware without metadata reports L_ambient in tenths with nothing saying so:
+                # a rise of 0.6 K would read as 6 K, so it gets neither check nor range.
+                self.has_ambient = _has_metadata(values.get("L_ambient"))
+                if self.has_ambient:
+                    self.ambient.update(values, now)
         if data:  # a circuit that is gone from the response takes its finding with it
             self.solar = {n: s for n, s in self.solar.items() if isinstance(data.get(n), dict)}
 

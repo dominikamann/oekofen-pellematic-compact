@@ -56,6 +56,9 @@
       "message_count": {
         "name": "Messages total"
       },
+      "outside_range_48h": {
+        "name": "Outside temperature range 48 h"
+      },
       "flue_gas_index": {
         "name": "Pellematic {number} flue gas fan index"
       },
