@@ -33,6 +33,7 @@ COMPONENT_NAMES = {
     "weather": "Weather",
     "forecast": "Forecast",
     "power": "Smart PV",
+    "pwrbox": "Power2Heat",  # heating rod run on PV surplus, "data f greenbox" (Touch V5.05a)
     "stirling": "Stirling",
     "wireless": "Wireless Sensor",
     "thirdparty": "Third Party Sensor",
@@ -92,6 +93,7 @@ IGNORE_KEYS = {
     "weather_info",
     "forecast_info",
     "power_info",
+    "pwrbox_info",
     "stirling_info",
     "wireless_info",
     "thirdparty_info",

@@ -21,12 +21,12 @@ def load_fixture(filename):
     with open(path, "rb") as f:
         data = f.read()
     
-    # Try UTF-8 first, fallback to iso-8859-1 for files with special encoding
-    # Files like api_response_base_da.json use iso-8859-1
-    try:
-        str_response = data.decode("utf-8")
-    except UnicodeDecodeError:
-        str_response = data.decode("iso-8859-1", "ignore")
+    # The charset the integration picks for a live response: UTF-8, also for responses
+    # with a few ISO-8859-1 bytes among UTF-8 (api_response_v505a_greenfox.json), else
+    # ISO-8859-1 (api_response_base_da.json).
+    from custom_components.oekofen_pellematic_compact import _charset_from_raw
+
+    str_response = data.decode(_charset_from_raw(data), "ignore")
     
     # Hotfix for pellematic update 4.02 (invalid json)
     str_response = str_response.replace("L_statetext:", 'L_statetext":')
