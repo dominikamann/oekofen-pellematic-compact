@@ -37,11 +37,17 @@ def test_strings_and_english_agree():
     assert _steps("strings.json") == _steps("translations/en.json")
 
 
-def test_the_fields_are_those_of_the_dialogs():
-    """The help texts follow the fields the dialogs really have."""
-    source = (BASE / "config_flow.py").read_text(encoding="utf-8")
-    for constant in ("CONF_HOST", "CONF_NAME", "CONF_CHARSET", "CONF_OLD_FIRMWARE", "CONF_SCAN_INTERVAL"):
-        assert f"vol.Optional({constant}" in source or f"vol.Required({constant}" in source, constant
-    steps = _steps("strings.json")
-    assert set(steps["user"]["data"]) == {"host", "name", "charset", "old_firmware"}
-    assert set(steps["reconfigure"]["data"]) == {"host", "scan_interval", "charset", "old_firmware", "notifications"}
+def test_the_setup_dialog_names_every_field_of_its_form():
+    """A field of the form without an entry here shows up with its raw key and no help."""
+    from custom_components.oekofen_pellematic_compact.config_flow import STEP_USER_DATA_SCHEMA
+
+    fields = {str(key) for key in STEP_USER_DATA_SCHEMA.schema}
+    assert fields == {"host", "name", "scan_interval", "charset", "old_firmware"}
+    assert set(_steps("strings.json")["user"]["data"]) == fields
+
+
+def test_the_reconfigure_dialog_names_every_field_of_its_form():
+    """The reconfigure form is built inside the step; these are its fields."""
+    assert set(_steps("strings.json")["reconfigure"]["data"]) == {
+        "host", "scan_interval", "charset", "old_firmware", "notifications",
+    }

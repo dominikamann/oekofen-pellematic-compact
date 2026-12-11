@@ -7,14 +7,16 @@
         "data": {
           "host": "URL de l'API JSON (mot de passe inclus)",
           "name": "Nom de l'intégration",
+          "scan_interval": "Fréquence de rafraîchissement (secondes)",
           "charset": "Jeu de caractères (iso-8859-1 ou utf-8)",
           "old_firmware": "Mode ancien firmware (environ v3.10)"
         },
         "data_description": {
           "host": "Sur l’écran tactile de la chaudière : Réglages généraux → Réglages réseau, activez l’interface JSON et saisissez l’URL affichée, qui se termine par /all.",
           "name": "Nom de l’appareil dans Home Assistant. Les identifiants des entités commencent par ce nom, un nom court comme pellematic convient le mieux.",
+          "scan_interval": "Fréquence d’interrogation de la chaudière, en secondes. 30 est une bonne valeur ; la chaudière répond au plus toutes les 2,5 secondes.",
           "charset": "Détecté automatiquement. À modifier seulement si les caractères accentués sont illisibles (ü affiché comme Ã¼).",
-          "old_firmware": "Détecté automatiquement. À activer seulement si la configuration échoue ou si des valeurs manquent avec un firmware autour de v3.10 : la chaudière est alors interrogée avec ?? au lieu de ?."
+          "old_firmware": "Détecté automatiquement. À activer seulement si la configuration échoue ou si des valeurs manquent avec un firmware sans données étendues (autour de v3.10) : la chaudière est alors interrogée avec ?? au lieu de ?. À désactiver si la connexion échoue ensuite."
         }
       },
       "reconfigure": {
@@ -31,7 +33,7 @@
           "host": "Sur l’écran tactile de la chaudière : Réglages généraux → Réglages réseau, activez l’interface JSON et saisissez l’URL affichée, qui se termine par /all.",
           "scan_interval": "Fréquence d’interrogation de la chaudière, en secondes. 30 est une bonne valeur ; la chaudière répond au plus toutes les 2,5 secondes.",
           "charset": "Détecté automatiquement. À modifier seulement si les caractères accentués sont illisibles (ü affiché comme Ã¼).",
-          "old_firmware": "Détecté automatiquement. À activer seulement si la configuration échoue ou si des valeurs manquent avec un firmware autour de v3.10 : la chaudière est alors interrogée avec ?? au lieu de ?.",
+          "old_firmware": "Détecté automatiquement. À activer seulement si la configuration échoue ou si des valeurs manquent avec un firmware sans données étendues (autour de v3.10) : la chaudière est alors interrogée avec ?? au lieu de ?. À désactiver si la connexion échoue ensuite.",
           "notifications": "Chaque nouveau diagnostic apparaît aussi comme notification dans Home Assistant."
         }
       }
