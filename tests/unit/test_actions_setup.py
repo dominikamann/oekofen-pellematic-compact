@@ -119,3 +119,14 @@ async def test_the_actions_stay_when_an_installation_is_unloaded(hass):
         assert hass.services.has_service(DOMAIN, action), action
     with pytest.raises(ServiceValidationError, match="not loaded"):
         await hass.services.async_call(DOMAIN, "generate_dashboard", {}, blocking=True, return_response=True)
+
+
+async def test_rediscover_reports_a_heater_that_does_not_answer(hass):
+    from homeassistant.exceptions import HomeAssistantError
+
+    entry = _entry(hass)
+    await _load(hass, entry)
+    with patch(FETCH, side_effect=OSError("no route to host")), pytest.raises(HomeAssistantError, match="did not answer"):
+        await hass.services.async_call(
+            DOMAIN, "rediscover_components", {"config_entry_id": entry.entry_id}, blocking=True
+        )

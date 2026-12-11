@@ -885,8 +885,9 @@ async def rediscover_and_update_entry(hass: HomeAssistant, entry: ConfigEntry) -
         hub_name = entry.data[CONF_NAME]
         hub = entry.runtime_data.hub
         
-        # Fetch latest data
-        await hub.fetch_pellematic_data()
+        # Fetch latest data; without an answer the old one would be "re-discovered"
+        if not await hub.fetch_pellematic_data():
+            raise HomeAssistantError(f"The heater of '{hub_name}' did not answer; try again in a moment")
         
         # Discover components
         discovered = hub.get_discovered_components()
@@ -903,8 +904,11 @@ async def rediscover_and_update_entry(hass: HomeAssistant, entry: ConfigEntry) -
             await hass.config_entries.async_reload(entry.entry_id)
         else:
             _LOGGER.warning("No components discovered for %s", hub_name)
+    except HomeAssistantError:
+        raise
     except Exception as e:
         _LOGGER.error("Failed to re-discover components: %s", e)
+        raise HomeAssistantError(f"Re-discovering the components failed: {e}") from e
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
