@@ -59,3 +59,11 @@ def test_the_setup_help_texts_back_config_flow_done():
     assert _status(_rules()["config-flow"]) == "done"
     for step in strings["config"]["step"].values():
         assert step["data_description"]
+
+
+def test_a_poll_interval_field_keeps_appropriate_polling_open():
+    """The rule wants a fixed interval; as long as the dialogs offer one, it is not done."""
+    from custom_components.oekofen_pellematic_compact.config_flow import STEP_USER_DATA_SCHEMA
+
+    if "scan_interval" in {str(key) for key in STEP_USER_DATA_SCHEMA.schema}:
+        assert _status(_rules()["appropriate-polling"]) == "todo"

@@ -11,7 +11,9 @@ rules:
   action-setup:
     status: todo
     comment: The actions are registered in async_setup_entry; they belong in async_setup.
-  appropriate-polling: done
+  appropriate-polling:
+    status: todo
+    comment: The poll interval (default 30 s) is a field of the setup and reconfigure dialogs; the rule wants a fixed interval chosen by the developer.
   brands: done
   common-modules:
     status: todo
@@ -45,4 +47,4 @@ rules:
     comment: Setup continues when the first request fails and the platforms retry every 60 s instead of raising ConfigEntryNotReady.
   unique-config-entry:
     status: done
-    comment: The unique ID is the JSON URL, which contains the JSON password; it should become something without the password.
+    comment: Duplicates are refused by unique ID and URL. Note - the unique ID is the JSON URL including the JSON password; an ID without it would be better.
