@@ -1,0 +1,48 @@
+# Where the integration stands against the Bronze rules of Home Assistant's
+# integration quality scale:
+# https://contributors.home-assistant.io/core/quality-scale/rules/
+#
+# A checklist only: the integration is a custom integration, so manifest.json
+# carries no quality_scale key. Status is done, todo or exempt; todo and exempt
+# say why. A core integration would additionally need all communication with
+# the heater in a library published on PyPI.
+rules:
+  # Bronze
+  action-setup:
+    status: todo
+    comment: The actions are registered in async_setup_entry; they belong in async_setup.
+  appropriate-polling: done
+  brands: done
+  common-modules:
+    status: todo
+    comment: No DataUpdateCoordinator (coordinator.py) and no common base entity (entity.py) yet; the hub polls with its own timer.
+  config-flow: done
+  config-flow-test-coverage: done
+  dependency-transparency: done
+  docs-actions:
+    status: todo
+    comment: docs/dashboard.md describes generate_dashboard and its fields; rediscover_components is only named in the README, its field only described in services.yaml.
+  docs-conditions:
+    status: exempt
+    comment: The integration provides no conditions.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions:
+    status: todo
+    comment: The README has no section on removing the integration.
+  docs-triggers:
+    status: exempt
+    comment: The integration provides no triggers.
+  entity-event-setup: done
+  entity-unique-id: done
+  has-entity-name:
+    status: todo
+    comment: Diagnosis, switch and lock entities set has_entity_name; the discovered sensor, binary_sensor, select, number and climate entities do not, and changing that needs an entity ID migration.
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup:
+    status: todo
+    comment: Setup continues when the first request fails and the platforms retry every 60 s instead of raising ConfigEntryNotReady.
+  unique-config-entry:
+    status: done
+    comment: The unique ID is the JSON URL, which contains the JSON password; it should become something without the password.

@@ -1,0 +1,61 @@
+"""quality_scale.yaml lists every Bronze rule with a valid status, and says why where it is not done.
+
+The file is a checklist for a custom integration; manifest.json must not
+claim a tier as long as rules are open.
+"""
+
+import json
+from pathlib import Path
+
+import yaml
+
+BASE = Path(__file__).parent.parent.parent / "custom_components" / "oekofen_pellematic_compact"
+
+BRONZE = {
+    "action-setup", "appropriate-polling", "brands", "common-modules", "config-flow",
+    "config-flow-test-coverage", "dependency-transparency", "docs-actions", "docs-conditions",
+    "docs-high-level-description", "docs-installation-instructions", "docs-removal-instructions",
+    "docs-triggers", "entity-event-setup", "entity-unique-id", "has-entity-name", "runtime-data",
+    "test-before-configure", "test-before-setup", "unique-config-entry",
+}
+
+
+def _rules():
+    return yaml.safe_load((BASE / "quality_scale.yaml").read_text(encoding="utf-8"))["rules"]
+
+
+def _status(value):
+    return value if isinstance(value, str) else value["status"]
+
+
+def test_every_bronze_rule_is_listed():
+    assert BRONZE <= set(_rules())
+
+
+def test_each_status_is_valid_and_open_rules_say_why():
+    for rule, value in _rules().items():
+        assert _status(value) in ("done", "todo", "exempt"), rule
+        if _status(value) != "done":
+            assert isinstance(value, dict) and value.get("comment", "").strip(), rule
+
+
+def test_the_manifest_claims_no_tier_while_bronze_is_open():
+    manifest = json.loads((BASE / "manifest.json").read_text(encoding="utf-8"))
+    open_rules = [rule for rule in BRONZE if _status(_rules()[rule]) == "todo"]
+    if open_rules:
+        assert "quality_scale" not in manifest, open_rules
+
+
+def test_runtime_data_is_really_done():
+    """A 'done' that the code contradicts would make the checklist worthless."""
+    sources = "".join(path.read_text(encoding="utf-8") for path in BASE.glob("*.py"))
+    assert _status(_rules()["runtime-data"]) == "done"
+    assert "hass.data[DOMAIN][" not in sources
+    assert "entry.runtime_data = PellematicData(" in sources
+
+
+def test_the_setup_help_texts_back_config_flow_done():
+    strings = json.loads((BASE / "strings.json").read_text(encoding="utf-8"))
+    assert _status(_rules()["config-flow"]) == "done"
+    for step in strings["config"]["step"].values():
+        assert step["data_description"]
