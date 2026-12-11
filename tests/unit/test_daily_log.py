@@ -216,6 +216,131 @@ def test_suction_runs_are_counted_with_time_and_length():
     assert summary["suction_longest"] == 5 and summary["suction_minutes"] == 9
 
 
+def _with_midnight(text, next_day, suction):
+    """A log followed by the one line of the next day at 00:00 that every real file ends with."""
+    return text + _log([99], day=next_day, turbine={0} if suction else ()).split("\n", 1)[1]
+
+
+def _midnight_days(*fills, first=1, **day):
+    """Logs of consecutive days; fills[i] says whether the line at 00:00 after day i shows a suction."""
+    return [
+        _with_midnight(_day(day=f"{first + i:02d}.12.2026", **day), f"{first + i + 1:02d}.12.2026", fill)
+        for i, fill in enumerate(fills)
+    ]
+
+
+def test_every_real_file_ends_with_one_line_of_the_next_day_at_midnight():
+    for name in ("log_yesterday_2026_12_05.csv", "log_touch_v300b_2026_12_08.csv", "log_touch_v404b_fr_2026_12_09.csv"):
+        text = (Path(__file__).parent.parent / "fixtures" / name).read_text(encoding="iso-8859-1")
+        last = [line for line in text.splitlines() if line.strip()][-1]
+        assert last.split(";")[1].startswith("00:00"), name
+
+
+def test_a_suction_at_midnight_is_handed_to_the_next_day():
+    """Discussion #218: a hopper filled at 00:00 shows only in the last line of the day before."""
+    first, second = _midnight_days(True, False, suctions=())
+    summary = summarize(*parse(first), "pe1")
+    assert summary["suctions"] == 0  # 00:00 of the next day is not this day's
+    assert summary["next_day"] == {
+        "date": "2026-12-02", "suction_times": ["00:00"], "suction_lengths": [1], "until_end": True, "continues": False,
+    }
+
+    health = _health(first, second)
+    assert [d["suctions"] for d in health.days] == [0, 1]
+    assert health.days[1]["suction_times"] == ["00:00"] and health.days[1]["suction_minutes"] == 1
+
+
+def test_a_run_from_midnight_into_the_file_of_the_day_is_one_run():
+    first = _midnight_days(True, suctions=())[0]
+    second = _day(day="02.12.2026", suctions=((0, 3), (1000, 4)))
+    day = _health(first, second).days[1]
+
+    assert day["suctions"] == 2
+    assert day["suction_times"] == ["00:00", "16:40"] and day["suction_lengths"] == [4, 4]
+    assert day["suction_longest"] == 4 and day["suction_minutes"] == 8
+
+
+def test_the_midnight_suction_is_added_once_in_whatever_order_the_days_arrive():
+    first, second = _midnight_days(True, False)
+    for order in ((first, second), (second, first), (first, second, second), (first, second, first)):
+        day = _health(*order).days[1]
+        assert day["date"] == "2026-12-02" and day["suctions"] == 2, order
+        assert day["suction_times"] == ["00:00", "16:40"]
+
+
+def test_a_file_that_starts_late_is_not_joined_with_midnight():
+    """A Touch restarted at night starts its file later; its first run is no continuation."""
+    first = _midnight_days(True, suctions=())[0]
+    states = [99] * 1080
+    second = "\n".join(
+        line.replace(f";{m // 60:02d}:{m % 60:02d}:33;", f";{(m + 360) // 60:02d}:{(m + 360) % 60:02d}:33;", 1)
+        for m, line in enumerate(_log(states, day="02.12.2026", turbine={0, 1, 2, 700, 701}).splitlines(), start=-1)
+    ) + "\n"
+    day = _health(first, second).days[1]
+
+    assert day["suction_times"] == ["00:00", "06:00", "17:40"] and day["suction_lengths"] == [1, 3, 2]
+
+
+def test_a_run_over_midnight_counts_for_the_day_it_started_on():
+    first = _with_midnight(_day(day="01.12.2026", suctions=((1438, 2),)), "02.12.2026", True)
+    second = _day(day="02.12.2026", suctions=((0, 2), (1000, 4)))
+    health = _health(first, second)
+
+    assert health.days[0]["suction_times"] == ["23:58"] and health.days[0]["suction_lengths"] == [3]
+    assert health.days[0]["next_day"]["suction_times"] == [] and health.days[0]["next_day"]["continues"]
+    assert health.days[1]["suction_times"] == ["16:40"]  # its first run went on from the day before
+
+
+def test_a_run_still_going_after_midnight_is_not_counted_again_the_next_day():
+    first = _with_midnight(_day(day="01.12.2026", suctions=((1435, 5),)), "02.12.2026", True)
+    second = _day(day="02.12.2026", suctions=((0, 5), (1000, 4)))
+    health = _health(first, second)
+
+    assert health.days[0]["suction_times"] == ["23:55"] and health.days[0]["suction_lengths"] == [6]
+    assert health.days[1]["suction_times"] == ["16:40"] and health.days[1]["suctions"] == 1
+    assert _health(second, first).days[1]["suction_times"] == ["16:40"]
+
+
+def test_stored_garbage_in_a_carry_loses_no_day():
+    first, second = _midnight_days(True, False)
+    stored = summarize(*parse(first), "pe1")
+    stored["next_day"]["suction_lengths"] = [None]
+    health = DailyLogHealth({"days": [stored]})
+    health.add(summarize(*parse(second), "pe1"))
+
+    assert [d["date"] for d in health.days] == ["2026-12-01", "2026-12-02"]
+    assert health.days[1]["suctions"] == 1
+
+
+def test_a_day_stored_before_run_lengths_were_kept_gets_nothing_added():
+    first, second = _midnight_days(True, False)
+    stored = summarize(*parse(second), "pe1")
+    del stored["suction_lengths"]
+    health = DailyLogHealth({"days": [stored]})
+    health.add(summarize(*parse(first), "pe1"))
+
+    assert health.days[1]["suctions"] == 1 and "carried_over" not in health.days[1]
+
+
+def test_a_daily_filling_at_midnight_is_watched_too():
+    """Before, a filling at 00:00 counted for no day, so it could not be missed either."""
+    days = _midnight_days(True, True, True, False, suctions=())
+    last = _day(day="05.12.2026", suctions=())
+    assert DAILY_FILL_MISSED in _codes(_health(*days, last))
+
+    days = _midnight_days(True, True, True, True, suctions=())
+    assert _codes(_health(*days, last)) == []
+
+
+def test_the_same_time_of_day_reaches_over_midnight():
+    days = [
+        _day(day="02.12.2026", suctions=((1435, 4),)),
+        _day(day="03.12.2026", suctions=((2, 3),)),
+        _day(day="04.12.2026", suctions=((1438, 2),)),
+    ]
+    assert DAILY_FILL_MISSED in _codes(_health(*days, _day(suctions=())))
+
+
 def test_a_day_without_suction_is_zero_not_unknown():
     summary = summarize(*parse(_log([99] * 100)), "pe1")
 
