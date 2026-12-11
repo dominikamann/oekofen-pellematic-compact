@@ -42,11 +42,14 @@
       "already_configured": "Gerät ist bereits konfiguriert",
       "cannot_connect": "Verbindung zur API fehlgeschlagen. Überprüfen Sie die URL und das Passwort. Falls die URL korrekt ist, könnte die Ökofen-API zu viele Anfragen blockieren - bitte warten Sie einen Moment und versuchen Sie es erneut.",
       "usage_page": "Die Heizung hat statt Daten die Hilfeseite ihrer JSON-Schnittstelle geschickt. Das bedeutet fast immer, dass die URL oder das JSON-Passwort falsch ist. Die URL muss so aussehen: http://IP:PORT/PASSWORT/all - mit /all am Ende und dem JSON-Passwort, das der Touch dort anzeigt, wo Sie die JSON-Schnittstelle aktiviert haben.",
-      "invalid_charset": "Ungültige Zeichenkodierung. Verwenden Sie einen gültigen Python-Codec (z.B. iso-8859-1, utf-8, windows-1252)"
+      "invalid_charset": "Ungültige Zeichenkodierung. Verwenden Sie einen gültigen Python-Codec (z.B. iso-8859-1, utf-8, windows-1252)",
+      "invalid_host_ip": "Das ist nicht die JSON-URL der Heizung. Sie muss so aussehen: http://IP:PORT/PASSWORT/all, mit den Werten, die der Touch dort anzeigt, wo Sie die JSON-Schnittstelle aktiviert haben."
     },
     "abort": {
       "already_configured": "Gerät ist bereits konfiguriert",
-      "reconfiguration_successful": "Konfiguration erfolgreich aktualisiert. Die Integration wird neu geladen - Entitäten werden innerhalb von 1-2 Minuten verfügbar sein."
+      "reconfiguration_successful": "Konfiguration erfolgreich aktualisiert. Die Integration wird neu geladen - Entitäten werden innerhalb von 1-2 Minuten verfügbar sein.",
+      "missing_entry_id": "Es wurde keine Integration zum Neukonfigurieren übergeben.",
+      "entry_not_found": "Die zu konfigurierende Integration existiert nicht mehr."
     }
   },
   "entity": {

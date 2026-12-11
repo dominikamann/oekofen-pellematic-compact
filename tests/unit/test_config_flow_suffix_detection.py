@@ -47,7 +47,7 @@ _BARE = json.dumps({"system": {"L_ambient": "98"}, "pe1": {"L_temp_act": "813"}}
 
 def _autodetect(flow):
     # detect_charset=True, detect_api_suffix=True, user_old_firmware=None (auto)
-    return flow._fetch_api_data(HOST, True, True, None)
+    return flow._fetch_api_data(HOST)
 
 
 def test_flow_modern_uses_single(monkeypatch):
@@ -76,3 +76,53 @@ def test_flow_euro_old_prefers_double_metadata(monkeypatch):
     data, charset, suffix, old_fw = _autodetect(flow)
     assert suffix == "??"
     assert old_fw is True
+
+
+def test_flow_both_suffixes_failing_raises(monkeypatch):
+    _install_urlopen(monkeypatch, single_exc=OSError("no route"), double_exc=OSError("no route"))
+    flow = cf.OekofenPellematicCompactConfigFlow()
+    with pytest.raises(Exception):
+        _autodetect(flow)
+
+
+def test_flow_double_only_when_single_fails(monkeypatch):
+    _install_urlopen(monkeypatch, single_exc=OSError("reset"), double=_BARE)
+    flow = cf.OekofenPellematicCompactConfigFlow()
+    data, charset, suffix, old_fw = _autodetect(flow)
+    assert suffix == "??" and old_fw is True and "pe1" in data
+
+
+@pytest.mark.parametrize(("forced", "suffix"), [(True, "??"), (False, "?")])
+def test_flow_user_choice_forces_the_suffix(monkeypatch, forced, suffix):
+    asked = []
+
+    def _urlopen(req, timeout=None):
+        asked.append(req.full_url)
+        return _FakeResponse(_MODERN)
+
+    monkeypatch.setattr(cf.urllib.request, "urlopen", _urlopen)
+    data, charset, used, old_fw = cf.OekofenPellematicCompactConfigFlow()._fetch_api_data(HOST, forced)
+    assert used == suffix and old_fw is forced
+    assert asked == [HOST + suffix]  # no probing of the other suffix
+
+
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (lambda: cf.urllib.error.HTTPError(HOST, 429, "Too Many Requests", None, None), "rate limiting"),
+        (lambda: cf.urllib.error.HTTPError(HOST, 500, "Server Error", None, None), "HTTP error 500"),
+        (lambda: cf.urllib.error.URLError("no route to host"), "Connection failed"),
+    ],
+)
+def test_request_errors_are_told_apart(monkeypatch, error, message):
+    def _urlopen(req, timeout=None):
+        raise error()
+
+    monkeypatch.setattr(cf.urllib.request, "urlopen", _urlopen)
+    with pytest.raises(Exception, match=message):
+        cf.OekofenPellematicCompactConfigFlow()._fetch_with_suffix(HOST, "?")
+
+
+def test_request_without_detection_decodes_with_the_flow_charset(monkeypatch):
+    _install_urlopen(monkeypatch, single=_MODERN)
+    assert cf.OekofenPellematicCompactConfigFlow()._fetch_with_suffix(HOST, "?") == json.loads(_MODERN)

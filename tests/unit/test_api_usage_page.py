@@ -70,7 +70,7 @@ def test_config_flow_raises_usage_page_error(monkeypatch):
     _serve(monkeypatch, cf, USAGE_PAGE)
     flow = cf.OekofenPellematicCompactConfigFlow()
     with pytest.raises(ApiUsagePageError):
-        flow._fetch_api_data("http://192.168.0.10:4321/wrong/all", True, True, None)
+        flow._fetch_api_data("http://192.168.0.10:4321/wrong/all")
 
 
 def test_hub_fetch_raises_usage_page_error(monkeypatch):
