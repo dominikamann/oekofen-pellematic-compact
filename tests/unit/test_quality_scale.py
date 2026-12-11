@@ -67,3 +67,13 @@ def test_a_poll_interval_field_keeps_appropriate_polling_open():
 
     if "scan_interval" in {str(key) for key in STEP_USER_DATA_SCHEMA.schema}:
         assert _status(_rules()["appropriate-polling"]) == "todo"
+
+
+def test_action_setup_is_really_done():
+    """The actions are registered in async_setup, not per installation."""
+    source = (BASE / "__init__.py").read_text(encoding="utf-8")
+    setup = source[source.index("async def async_setup(hass"):source.index("async def async_setup_entry(")]
+    setup = setup[: setup.index("\n\n\n")]
+    assert _status(_rules()["action-setup"]) == "done"
+    assert "await async_setup_services(hass)" in setup
+    assert source.count("await async_setup_services(hass)") == 1

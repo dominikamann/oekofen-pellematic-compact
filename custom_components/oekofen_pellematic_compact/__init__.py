@@ -95,7 +95,8 @@ class PellematicData:
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
-    """Set up the Ökofen Pellematic component."""
+    """Set up the Ökofen Pellematic component: the actions exist once, for every installation."""
+    await async_setup_services(hass)
     return True
 
 
@@ -687,9 +688,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except Exception as e:
         _LOGGER.debug("Repairs sync failed (non-critical): %s", e)
 
-    # Register services
-    await async_setup_services(hass)
-
     _LOGGER.info("Ökofen Pellematic '%s': Starting platform setup (%s)", name, ", ".join(PLATFORMS))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     diagnosis.async_load_history()  # needs the registered entities
@@ -703,16 +701,26 @@ async def async_setup_services(hass: HomeAssistant) -> None:
     async def handle_rediscover_components(call) -> None:
         """Handle the rediscover_components service call."""
         config_entry_id = call.data.get("config_entry_id")
-        
+
         if config_entry_id:
-            # Re-discover for specific entry
             entry = hass.config_entries.async_get_entry(config_entry_id)
-            if entry and entry.domain == DOMAIN:
-                await rediscover_and_update_entry(hass, entry)
+            if entry is None or entry.domain != DOMAIN:
+                raise ServiceValidationError(f"'{config_entry_id}' is no Ökofen config entry")
+            if entry.state is not ConfigEntryState.LOADED:
+                raise ServiceValidationError(
+                    f"The installation '{entry.title or entry.data.get(CONF_NAME)}' is not loaded; "
+                    "wait until it has started, or reload it"
+                )
+            entries = [entry]
         else:
-            # Re-discover for all entries
-            for entry in hass.config_entries.async_entries(DOMAIN):
-                await rediscover_and_update_entry(hass, entry)
+            entries = [
+                entry for entry in hass.config_entries.async_entries(DOMAIN)
+                if entry.state is ConfigEntryState.LOADED
+            ]
+            if not entries:
+                raise ServiceValidationError("There is no loaded Ökofen installation")
+        for entry in entries:
+            await rediscover_and_update_entry(hass, entry)
     
     # Register service only once
     if not hass.services.has_service(DOMAIN, "rediscover_components"):
