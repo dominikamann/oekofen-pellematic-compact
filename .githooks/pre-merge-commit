@@ -1,0 +1,4 @@
+#!/bin/sh
+# A merge without conflicts does not run pre-commit; it may still combine a template change
+# with a translation change, so it gets the same regeneration.
+OEKOFEN_MERGE_HOOK=1 exec "$(git rev-parse --show-toplevel)/.githooks/pre-commit"
