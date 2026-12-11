@@ -98,7 +98,7 @@ Call them under **Developer tools → Actions**, or from automations and scripts
 
 | Action | What it does | Fields |
 |---|---|---|
-| **Re-discover components** (`oekofen_pellematic_compact.rediscover_components`) | Asks the heater again which components it has (heating circuits, hot water, buffers, solar, heat pump, ...), stores the numbers and reloads the installation, so new hardware gets its entities. Reports an error if the installation is not loaded or the heater does not answer. | **Installation** (optional): the installation to update. Without it, every loaded installation. |
+| **Re-discover components** (`oekofen_pellematic_compact.rediscover_components`) | Asks the heater again which components it has (heating circuits, hot water, buffers, solar, heat pump, ...), stores the numbers and reloads the installation if it found any, so new hardware gets its entities. Reports an error if the installation is not loaded or the heater does not answer. | **Installation** (optional): the installation to update. Without it, every loaded installation. |
 | **Generate dashboard** (`oekofen_pellematic_compact.generate_dashboard`) | Returns a ready-made dashboard view for your installation. | Language, pellet price, ash box capacity, PIN for the controls, remove the PIN, save as file, installation - see **[docs/dashboard.md](docs/dashboard.md)** |
 
 ## 🩺 Diagnostics & Predictive Warnings
