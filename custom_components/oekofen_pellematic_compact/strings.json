@@ -9,6 +9,12 @@
           "name": "Integration name",
           "charset": "Character set (iso-8859-1 or utf-8)",
           "old_firmware": "Old firmware mode (around v3.10)"
+        },
+        "data_description": {
+          "host": "On the heater's touch display: General settings → Network settings, activate the JSON interface and enter the URL it shows, ending in /all.",
+          "name": "Name of the device in Home Assistant. Entity IDs begin with it, so a short name such as pellematic works best.",
+          "charset": "Detected automatically. Change it only if umlauts look garbled (ü shown as Ã¼).",
+          "old_firmware": "Detected automatically. Switch it on only if setup fails or values are missing on firmware around v3.10: the heater is then asked with ?? instead of ?."
         }
       },
       "reconfigure": {
@@ -20,6 +26,13 @@
           "charset": "Character set (iso-8859-1 or utf-8)",
           "old_firmware": "Old firmware mode (around v3.10)",
           "notifications": "Show diagnosis findings as Home Assistant notifications"
+        },
+        "data_description": {
+          "host": "On the heater's touch display: General settings → Network settings, activate the JSON interface and enter the URL it shows, ending in /all.",
+          "scan_interval": "How often the heater is asked, in seconds. 30 is a good value; the heater answers at most every 2.5 seconds.",
+          "charset": "Detected automatically. Change it only if umlauts look garbled (ü shown as Ã¼).",
+          "old_firmware": "Detected automatically. Switch it on only if setup fails or values are missing on firmware around v3.10: the heater is then asked with ?? instead of ?.",
+          "notifications": "Every new diagnosis finding also appears as a notification in Home Assistant."
         }
       }
     },
