@@ -7,14 +7,16 @@
         "data": {
           "host": "JSON-API URL (inkl. Passwort)",
           "name": "Name der Integration",
+          "scan_interval": "Aktualisierungsintervall (Sekunden)",
           "charset": "Zeichensatz (iso-8859-1 oder utf-8)",
           "old_firmware": "Alte Firmware-Version (ca. v3.10)"
         },
         "data_description": {
           "host": "Am Touch-Display der Heizung: Allgemeine Einstellungen → Netzwerkeinstellungen, JSON-Schnittstelle aktivieren und die dort angezeigte URL eingeben, sie endet auf /all.",
           "name": "Name des Geräts in Home Assistant. Die Entitäts-IDs beginnen damit, ein kurzer Name wie pellematic ist daher am besten.",
+          "scan_interval": "Wie oft die Heizung abgefragt wird, in Sekunden. 30 ist ein guter Wert; die Heizung antwortet höchstens alle 2,5 Sekunden.",
           "charset": "Wird automatisch erkannt. Nur ändern, wenn Umlaute verstümmelt sind (ü erscheint als Ã¼).",
-          "old_firmware": "Wird automatisch erkannt. Nur einschalten, wenn die Einrichtung scheitert oder Werte fehlen, bei Firmware um v3.10: Die Heizung wird dann mit ?? statt ? abgefragt."
+          "old_firmware": "Wird automatisch erkannt. Nur einschalten, wenn die Einrichtung scheitert oder Werte fehlen, bei Firmware ohne erweiterte Daten (um v3.10): Die Heizung wird dann mit ?? statt ? abgefragt. Wieder ausschalten, wenn danach die Verbindung scheitert."
         }
       },
       "reconfigure": {
@@ -31,7 +33,7 @@
           "host": "Am Touch-Display der Heizung: Allgemeine Einstellungen → Netzwerkeinstellungen, JSON-Schnittstelle aktivieren und die dort angezeigte URL eingeben, sie endet auf /all.",
           "scan_interval": "Wie oft die Heizung abgefragt wird, in Sekunden. 30 ist ein guter Wert; die Heizung antwortet höchstens alle 2,5 Sekunden.",
           "charset": "Wird automatisch erkannt. Nur ändern, wenn Umlaute verstümmelt sind (ü erscheint als Ã¼).",
-          "old_firmware": "Wird automatisch erkannt. Nur einschalten, wenn die Einrichtung scheitert oder Werte fehlen, bei Firmware um v3.10: Die Heizung wird dann mit ?? statt ? abgefragt.",
+          "old_firmware": "Wird automatisch erkannt. Nur einschalten, wenn die Einrichtung scheitert oder Werte fehlen, bei Firmware ohne erweiterte Daten (um v3.10): Die Heizung wird dann mit ?? statt ? abgefragt. Wieder ausschalten, wenn danach die Verbindung scheitert.",
           "notifications": "Jeder neue Diagnose-Befund erscheint zusätzlich als Benachrichtigung in Home Assistant."
         }
       }
