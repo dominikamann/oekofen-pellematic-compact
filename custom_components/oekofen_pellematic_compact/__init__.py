@@ -912,10 +912,14 @@ async def rediscover_and_update_entry(hass: HomeAssistant, entry: ConfigEntry) -
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """The installation is removed for good: drop what was stored for its dashboard."""
+    """The installation is removed for good: drop what was stored for its dashboard and diagnosis."""
+    from homeassistant.helpers.storage import Store
+
+    from .diagnosis import STORAGE_VERSION
     from .lock import async_remove_store
 
     await async_remove_store(hass, entry.entry_id)
+    await Store(hass, STORAGE_VERSION, f"{DOMAIN}.diagnosis.{entry.entry_id}").async_remove()
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

@@ -77,3 +77,13 @@ def test_action_setup_is_really_done():
     assert _status(_rules()["action-setup"]) == "done"
     assert "await async_setup_services(hass)" in setup
     assert source.count("await async_setup_services(hass)") == 1
+
+
+def test_the_readme_backs_the_docs_rules():
+    readme = (BASE.parent.parent / "README.md").read_text(encoding="utf-8")
+    assert _status(_rules()["docs-removal-instructions"]) == "done"
+    assert "## Removing the integration" in readme
+    assert _status(_rules()["docs-actions"]) == "done"
+    assert "## Actions" in readme
+    for action in ("oekofen_pellematic_compact.rediscover_components", "oekofen_pellematic_compact.generate_dashboard"):
+        assert action in readme
