@@ -51,6 +51,11 @@ calculated ash. The figures are those of the day before; when no log has arrived
 two days they show nothing rather than old values. The three entities below appear after the first log has arrived (the integration
 reloads itself once for that).
 
+The log of a day starts at about 00:03 and ends with one line of the next day at 00:00; the minutes
+in between are in no log. A suction in that line, for example a hopper filled by the clock at
+midnight, is counted for the next day once its log has arrived, with the time 00:00. A run that
+started before midnight stays with the day it started on.
+
 Older firmware (seen on Touch V3.00b) answers `log_yesterday` with its help page but keeps the
 same file on its web server, at `http://<ip>/logfiles/pelletronic/touch_YYYYMMDD.csv` (port 80,
 no password). The integration then fetches it from there, from the configured address of the

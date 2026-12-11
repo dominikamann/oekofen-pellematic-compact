@@ -44,6 +44,12 @@ Findings (both experimental, no real case seen yet):
   (discussion #194). Boilers that suck on demand show no common time and are
   not judged.
 
+Every file seen starts at about 00:03 and ends with one line of the next day
+at 00:00; the minutes in between are in no file. A hopper filled by the clock
+at midnight (discussion #218, Touch V3.10) shows only in that last line, so a
+suction there is kept with the day and handed to the next day's summary when
+that arrives (`DailyLogHealth.add`); a run going on at 00:03 is the same run.
+
 The ash figure is the boiler's own count (`Ashfill`). A drop from one day to
 the next is taken as the count having been reset ("Asche rücksetzen" on the
 Touch, usually pressed when the box is emptied; emptying alone does not reset
@@ -76,6 +82,7 @@ FILL_MIN_BURN_MINUTES = 120  # a day with less burning needs no pellets
 FILL_USUAL_DAYS = 3  # days in a row with a suction at the same time before a day without counts
 FILL_SAME_TIME_MINUTES = 20  # how far apart "the same time of day" may be
 ASH_EMPTIED_DROP_KG = 0.5  # the count fell by this much: it was reset (box emptied)
+FILE_START_LATEST_MINUTE = 5  # files start at about 00:03; a later first line follows a gap
 MAX_AGE_DAYS = 2  # a finding lives as long as the log it comes from is this fresh
 KEEP_DAYS = 14
 
@@ -181,8 +188,11 @@ def summarize(columns: list[str], rows: list[list[str]], boiler: str) -> Optiona
     """What one boiler did on the day of the log, `None` without its state column.
 
     A figure whose column is missing is `None`. One line is taken as one
-    minute. The file can hold a line or two of the neighbouring day; only the
-    day most lines belong to is looked at. An ignition that touches the first
+    minute. The file can hold a line or two of the neighbouring day; the
+    figures are those of the day most lines belong to. Only the suction column
+    of the next day's lines is read: a run going on from the last minute of
+    the day into them is this day's run, any other is kept as `next_day` for
+    `DailyLogHealth.add`. An ignition that touches the first
     or the last line of the day is cut off, so its length is not known: it
     counts as an ignition but not for a length. An ignition that a suction run
     interrupts is not an ignition of its own and no failure: the boiler ignites
@@ -190,14 +200,15 @@ def summarize(columns: list[str], rows: list[list[str]], boiler: str) -> Optiona
     """
     dates = [_day(row[0]) for row in rows]
     day = max(set(dates), key=dates.count)
+    next_rows = [row for row, row_day in zip(rows, dates) if row_day == day + timedelta(days=1)]
     rows = [row for row, row_day in zip(rows, dates) if row_day == day]
 
-    def column(*names: str) -> Optional[list[Optional[float]]]:
+    def column(*names: str, lines: Optional[list[list[str]]] = None) -> Optional[list[Optional[float]]]:
         for name in names:
             wanted = f"{boiler} {name}"
             if wanted in columns:
                 index = columns.index(wanted)
-                return [_float(row[index]) for row in rows]
+                return [_float(row[index]) for row in (rows if lines is None else lines)]
         return None
 
     states = column("status")
@@ -242,10 +253,31 @@ def summarize(columns: list[str], rows: list[list[str]], boiler: str) -> Optiona
         summary["suction_times"] = None
     else:
         runs = _runs([bool(value) for value in turbine])
+        after = _runs([bool(value) for value in column("motor turbine", lines=next_rows) or []])
+        continues = False  # a run of this day still going at the last line of the file
+        if runs and after and runs[-1][0] + runs[-1][1] == len(rows) and after[0][0] == 0:
+            joined = after.pop(0)[1]
+            runs[-1] = (runs[-1][0], runs[-1][1] + joined)  # one run over midnight
+            continues = joined == len(next_rows)
         summary["suctions"] = len(runs)
         summary["suction_minutes"] = sum(length for _, length in runs)
         summary["suction_longest"] = max((length for _, length in runs), default=0)
         summary["suction_times"] = [times[start] for start, _ in runs]
+        summary["suction_lengths"] = [length for _, length in runs]
+        # From the file's first line, and that line is the usual one a few minutes after midnight
+        # (a Touch restarted at night starts its file later).
+        first = _minute_of_day(times[0]) if times else None
+        summary["suction_from_start"] = (
+            bool(runs) and runs[0][0] == 0 and first is not None and first <= FILE_START_LATEST_MINUTE
+        )
+        if after or continues:
+            summary["next_day"] = {
+                "date": (day + timedelta(days=1)).isoformat(),
+                "suction_times": [next_rows[start][1].strip()[:5] for start, _ in after],
+                "suction_lengths": [length for _, length in after],
+                "until_end": bool(after) and after[-1][0] + after[-1][1] == len(next_rows),
+                "continues": continues,
+            }
 
     cleaning = column("motor rm")
     summary["cleanings"] = len(_runs([bool(value) for value in cleaning])) if cleaning is not None else None
@@ -272,8 +304,18 @@ class DailyLogHealth:
         return self.days[-1] if self.days else None
 
     def add(self, summary: dict) -> None:
-        """Take in the summary of a day; a day already known is replaced."""
+        """Take in the summary of a day; a day already known is replaced.
+
+        Suctions the day before saw at 00:00 of this day are added to it, and
+        this day's own are added to the day after if that is known already.
+        """
         self.days = [day for day in self.days if day.get("date") != summary["date"]]
+        for day in self.days:
+            carry = day.get("next_day")
+            if isinstance(carry, dict) and carry.get("date") == summary["date"]:
+                _carry_over(carry, summary)
+            elif isinstance(summary.get("next_day"), dict) and summary["next_day"].get("date") == day.get("date"):
+                _carry_over(summary["next_day"], day)
         self.days.append(summary)
         self.days.sort(key=lambda day: day.get("date") or "")
         index = self.days.index(summary)
@@ -340,7 +382,7 @@ class DailyLogHealth:
             [m for m in map(_minute_of_day, d.get("suction_times") or []) if m is not None] for d in before
         ]
         return any(
-            all(any(abs(other - start) <= FILL_SAME_TIME_MINUTES for other in times) for times in clocks[1:])
+            all(any(_minutes_apart(other, start) <= FILL_SAME_TIME_MINUTES for other in times) for times in clocks[1:])
             for start in clocks[0]
         )
 
@@ -368,3 +410,57 @@ class DailyLogHealth:
                 {"code": DAILY_FILL_MISSED, "status": "notice", "value": day["date"], "experimental": True}
             )
         return found
+
+
+def _minutes_apart(first: int, second: int) -> int:
+    """Minutes between two times of day, over midnight too: 23:55 and 00:05 are 10 apart."""
+    apart = abs(first - second) % 1440
+    return min(apart, 1440 - apart)
+
+
+def _carry_over(carry: dict, summary: dict) -> None:
+    """Add the suctions a log saw at 00:00 of the next day to that day's summary.
+
+    Once only, and not to a summary without its run lengths (stored before
+    they were kept). A run at the very end of the carried lines and one at the
+    very start of the day are one run: the minutes between are in no file. If
+    the day before's own last run reached that end (`continues`), the day's
+    first run is its continuation and was counted there.
+    """
+    times, lengths = summary.get("suction_times"), summary.get("suction_lengths")
+    carried_times, carried_lengths = carry.get("suction_times"), carry.get("suction_lengths")
+    if (
+        summary.get("carried_over")
+        or not _runs_list(times, lengths)
+        or not _runs_list(carried_times, carried_lengths)
+        or not (carried_times or carry.get("continues") is True)
+    ):
+        return
+    times, lengths = list(times), list(lengths)
+    carried_times, carried_lengths = list(carried_times), list(carried_lengths)
+    if summary.get("suction_from_start") and lengths:
+        if carry.get("continues") is True:
+            del times[0], lengths[0]
+        elif carry.get("until_end") and carried_times:
+            times[0] = carried_times.pop()
+            lengths[0] += carried_lengths.pop()
+    times, lengths = carried_times + times, carried_lengths + lengths
+    summary.update(
+        suctions=len(times),
+        suction_times=times,
+        suction_lengths=lengths,
+        suction_minutes=sum(lengths),
+        suction_longest=max(lengths, default=0),
+        carried_over=True,
+    )
+
+
+def _runs_list(times: Any, lengths: Any) -> bool:
+    """Times and lengths of suction runs as a summary keeps them; anything else is left alone."""
+    return (
+        isinstance(times, list)
+        and isinstance(lengths, list)
+        and len(times) == len(lengths)
+        and all(isinstance(t, str) for t in times)
+        and all(isinstance(n, int) and not isinstance(n, bool) for n in lengths)
+    )
