@@ -52,7 +52,7 @@ integration does not know models: it creates entities for whatever your controll
 | **GreenFOX heat pump**, alone or as a hybrid with a pellet boiler | All values the controller reports become entities, down to the refrigerant circuit. Tested against real responses from a handful of installations; the heat pump diagnostics are still experimental |
 | **Heating circuits, hot water, buffer, circulation** | Entities, control and diagnostics |
 | **Solar thermal, Smart PV** | Entities |
-| **Firmware** | Current Touch firmware (V4) and older versions that report bare values without metadata, detected automatically |
+| **Firmware** | Current Touch firmware (V4, V5) and older versions that report bare values without metadata, detected automatically |
 
 Your system is missing or looks wrong? An anonymized `/all?` response
 ([#150](https://github.com/dominikamann/oekofen-pellematic-compact/discussions/150)) is the

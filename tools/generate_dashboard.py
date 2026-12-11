@@ -25,7 +25,7 @@ from unittest.mock import MagicMock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from custom_components.oekofen_pellematic_compact import dashboard  # noqa: E402
+from custom_components.oekofen_pellematic_compact import _charset_from_raw, dashboard  # noqa: E402
 from custom_components.oekofen_pellematic_compact.diagnosis import Diagnosis  # noqa: E402
 from custom_components.oekofen_pellematic_compact.diagnosis_entities import (  # noqa: E402
     create_diagnosis_buttons,
@@ -47,10 +47,7 @@ _PLATFORMS = {
 def load_response(path: Path) -> dict:
     """A saved response, with the repairs the integration applies to live ones."""
     raw = path.read_bytes()
-    try:
-        text = raw.decode("utf-8")
-    except UnicodeDecodeError:
-        text = raw.decode("iso-8859-1")
+    text = raw.decode(_charset_from_raw(raw), "ignore")
     text = text.replace("L_statetext:", 'L_statetext":')
     text = re.sub(
         r'"(?:[^"\\]|\\.)*"',
