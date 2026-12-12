@@ -547,13 +547,15 @@ def _heater_address(host: str) -> str:
         return "the configured URL"
 
 
-def _without_password(text: str, host: str) -> str:
-    """Error texts may quote the URL; the JSON password is its first path segment."""
-    try:
-        password = urllib.parse.urlparse(host).path.strip("/").split("/")[0]
-    except ValueError:
-        return text
-    return text.replace(password, "***") if password else text
+_URL_PATH = re.compile(r"(https?://[^/\s'\"]+)/[^\s'\"]*", re.IGNORECASE)
+
+
+def _mask_urls(text: str) -> str:
+    """Error texts may quote the JSON URL; its path starts with the JSON password.
+
+    Keeps scheme, IP and port of every URL in the text and replaces the path.
+    """
+    return _URL_PATH.sub(r"\1/***", text)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -613,7 +615,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # keeps the entry in "retrying setup", shows why and tries again by itself.
     _LOGGER.debug("Pre-fetching API data for %s", name)
     if not await hub.fetch_pellematic_data() or not hub.data:
-        reason = _without_password(str(hub.last_error or "empty answer"), host)
+        reason = _mask_urls(str(hub.last_error or "empty answer"))
         raise ConfigEntryNotReady(f"The heater at {_heater_address(host)} did not answer: {reason}")
     _LOGGER.info("Successfully pre-fetched API data for '%s' - %d top-level keys found", name, len(hub.data))
 
@@ -1027,7 +1029,7 @@ class PellematicHub:
         # Remove '/all' or '/all?' from the end of the host URL
         base_url = self._host.replace('/all?', '/').replace('/all', '/')
         urlsent = f"{base_url}{prefix}_{key}={val}"
-        _LOGGER.debug("Sending API update: %s", _without_password(urlsent, self._host))
+        _LOGGER.debug("Sending API update: %s_%s=%s", prefix, key, val)
         result = send_data(urlsent, self._charset)
 
     async def async_refresh_api_data(self, _now: Optional[int] = None) -> None:
@@ -1076,7 +1078,7 @@ class PellematicHub:
                 return True
             except Exception as e:
                 self.last_error = e
-                _LOGGER.error("Failed to fetch Pellematic data: %s", _without_password(str(e), self._host))
+                _LOGGER.error("Failed to fetch Pellematic data: %s", _mask_urls(str(e)))
                 # Keep existing data if available
                 return False
     
@@ -1325,7 +1327,7 @@ def send_data(url: str, charset: str = DEFAULT_CHARSET) -> str:
         )
         raise
     except Exception as err:
-        _LOGGER.error("Error sending data to %s: %s", _heater_address(url), _without_password(str(err), url))
+        _LOGGER.error("Error sending data to %s: %s", _heater_address(url), _mask_urls(str(err)))
         raise
     finally:
         if response is not None:
