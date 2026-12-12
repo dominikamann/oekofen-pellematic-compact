@@ -562,6 +562,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     name = entry.data[CONF_NAME]
     scan_interval = entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
     
+    asked_heater = False  # the detection below asks the heater itself
     # CRITICAL: Auto-detect and save charset/api_suffix/old_firmware if missing
     # This is a fallback for installations that were migrated before auto-detection was added
     if CONF_CHARSET not in entry.data or CONF_API_SUFFIX not in entry.data or CONF_OLD_FIRMWARE not in entry.data:
@@ -569,6 +570,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "Setup %s: CONF_CHARSET, CONF_API_SUFFIX, or CONF_OLD_FIRMWARE missing! Attempting auto-detection...",
             name
         )
+        asked_heater = True
         try:
             detected_charset, detected_suffix, detected_old_firmware = await hass.async_add_executor_job(
                 _detect_api_config, host
@@ -600,9 +602,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     _LOGGER.debug("Setup Pellematic Hub %s, %s (charset: %s, API suffix: %s)", 
                   DOMAIN, name, charset, api_suffix)
-    _LOGGER.info("Setting up Ökofen Pellematic integration '%s' at %s", name, host)
+    _LOGGER.info("Setting up Ökofen Pellematic integration '%s' at %s", name, _heater_address(host))
 
     hub = PellematicHub(hass, name, host, scan_interval, charset, api_suffix)
+    if asked_heater:
+        # the detection has just asked the heater: give the first fetch its 2.5 s
+        hub.note_request()
 
     # The heater must answer before anything starts: otherwise Home Assistant
     # keeps the entry in "retrying setup", shows why and tries again by itself.
@@ -1022,7 +1027,7 @@ class PellematicHub:
         # Remove '/all' or '/all?' from the end of the host URL
         base_url = self._host.replace('/all?', '/').replace('/all', '/')
         urlsent = f"{base_url}{prefix}_{key}={val}"
-        _LOGGER.debug("Sending API update: %s", urlsent)
+        _LOGGER.debug("Sending API update: %s", _without_password(urlsent, self._host))
         result = send_data(urlsent, self._charset)
 
     async def async_refresh_api_data(self, _now: Optional[int] = None) -> None:
@@ -1049,6 +1054,10 @@ class PellematicHub:
     def name(self) -> str:
         """Return the name of this hub."""
         return self._name
+
+    def note_request(self) -> None:
+        """Another code path just asked the heater: the next fetch waits its turn."""
+        self._last_fetch_time = time.monotonic()
 
     async def fetch_pellematic_data(self) -> bool:
         """Get data from API with rate limiting.
@@ -1311,12 +1320,12 @@ def send_data(url: str, charset: str = DEFAULT_CHARSET) -> str:
         _LOGGER.error(
             "HTTP Error %s when sending data to %s: %s",
             err.code,
-            url,
+            _heater_address(url),
             err.reason,
         )
         raise
     except Exception as err:
-        _LOGGER.error("Error sending data to %s: %s", url, err)
+        _LOGGER.error("Error sending data to %s: %s", _heater_address(url), _without_password(str(err), url))
         raise
     finally:
         if response is not None:
