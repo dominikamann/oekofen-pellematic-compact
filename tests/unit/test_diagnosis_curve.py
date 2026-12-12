@@ -83,6 +83,41 @@ def test_curve_keeps_learning_without_enough_data():
     assert few_bins.curve_status == CURVE_LEARNING
 
 
+def test_learning_progress_names_what_is_missing():
+    fresh = CurveHealth()
+    assert fresh.learn_progress == 0.0 and fresh.classes == 0 and fresh.spread == 0.0
+
+    short = CurveHealth()
+    _feed(short, [-8, -6, -4, -2, 0, 2], hours_each=2)  # 12 h over 10 K: time is what is missing
+    assert short.classes == 6 and short.spread == pytest.approx(10.0)
+    assert short.learn_progress == pytest.approx(100 * short.heating_hours / 24, abs=0.1)
+    assert 45 < short.learn_progress < 50
+
+    narrow = CurveHealth()
+    _feed(narrow, [4, 5, 6, 7], hours_each=12)  # 48 h, but 2 classes about 2-3 K apart
+    assert narrow.classes == 2
+    assert narrow.learn_progress == pytest.approx(100 * narrow.spread / 6, abs=0.1)
+    assert narrow.learn_progress < 50
+
+    few_bins = CurveHealth()
+    _feed(few_bins, [-8, 0, 8], hours_each=12)
+    assert few_bins.classes == 3 and few_bins.learn_progress == pytest.approx(75.0)
+
+    done = CurveHealth()
+    _feed(done, WINTER)
+    assert done.curve_status == CURVE_DETERMINED and done.learn_progress == 100.0
+
+
+def test_the_minimum_flow_temperature_is_shown_once_recognised():
+    curve = CurveHealth()
+    curve.add_sample(HOUR, 14.0, 21.0, 40.0, 40.0, None)
+    assert curve.min_flow_limit is None  # one kind of weather: could still be the curve
+    curve.add_sample(HOUR, 12.5, 21.0, 40.0, 40.0, None)
+    assert curve.min_flow_limit == 40.0
+    assert CurveHealth(curve.as_dict()).min_flow_limit == 40.0
+    assert CurveHealth().min_flow_limit is None
+
+
 @pytest.mark.parametrize(
     "shape",
     [{"flow_max": 50.0}, {"flow_max": 45.0, "flow_min": 45.0}],

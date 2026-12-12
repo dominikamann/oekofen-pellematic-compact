@@ -365,9 +365,13 @@ def create_diagnosis_sensors(hub_name, hub, device_info, monitor: DiagnosisMonit
         entities.append(DiagnosisValueSensor(
             *args, name, "heating_curve_slope",
             value=lambda d, c=curve: _rounded(c(d).slope, 2),
-            attributes=lambda d, c=curve: _without_none(("configured_slope", "room_influence"), {
+            attributes=lambda d, c=curve: _without_none(("configured_slope", "room_influence", "min_flow_limit"), {
                 "experimental": True,
                 "status": c(d).curve_status,
+                "learning_progress": c(d).learn_progress,
+                "classes": c(d).classes,
+                "spread": _rounded(c(d).spread, 1),
+                "min_flow_limit": _rounded(c(d).min_flow_limit, 1),
                 "base_point": _rounded(c(d).base_point, 1),
                 "offset": _rounded(c(d).offset, 1),
                 "flow_at_0": _rounded(c(d).flow_at(0), 1),

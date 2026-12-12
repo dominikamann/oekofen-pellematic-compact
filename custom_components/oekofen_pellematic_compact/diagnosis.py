@@ -1660,6 +1660,42 @@ class CurveHealth:
         outdoor = [v[3] / v[0] for v in self._bins.values() if v[0] >= CURVE_MIN_BIN_SECONDS]
         return (min(outdoor), max(outdoor)) if outdoor else None
 
+    def _class_means(self) -> list[float]:
+        """Mean (room set - outdoor) of each class that holds enough time to count."""
+        return sorted(v[1] / v[0] for v in self._bins.values() if v[0] >= CURVE_MIN_BIN_SECONDS)
+
+    @property
+    def classes(self) -> int:
+        """Classes of (room set - outdoor) with enough heating time; the curve needs CURVE_MIN_BINS."""
+        return len(self._class_means())
+
+    @property
+    def spread(self) -> float:
+        """K of (room set - outdoor) between the outermost classes; the curve needs CURVE_MIN_SPREAD_K."""
+        means = self._class_means()
+        return means[-1] - means[0] if means else 0.0
+
+    @property
+    def min_flow_limit(self) -> Optional[float]:
+        """The minimum flow temperature once recognised; readings there are left out."""
+        floor = self._floor
+        if floor is None or floor[3] - floor[2] < CURVE_LIMIT_MIN_SPAN_K:
+            return None
+        return floor[0]
+
+    @property
+    def learn_progress(self) -> float:
+        """Percent towards a curve: the least advanced of heating time, classes and spread."""
+        if self.curve_status != CURVE_LEARNING:
+            return 100.0
+        shares = (
+            self.heating_hours * 3600 / CURVE_MIN_SECONDS,
+            self.classes / CURVE_MIN_BINS,
+            self.spread / CURVE_MIN_SPREAD_K,
+        )
+        # Rounded down and below 100: a curve still learning never reads as complete.
+        return min(99.9, math.floor(1000.0 * min(shares)) / 10)
+
     def flow_at(self, outdoor: float) -> Optional[float]:
         """Flow set point of the curve at this outdoor temperature, for the current room set.
 
