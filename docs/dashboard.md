@@ -36,15 +36,16 @@ with only the components you have, your entity IDs, and in German, English or Fr
 
 ### Pellet store and ash box: where the values come from
 
-The dashboard shows what the boiler reports; except for the ash box capacity, none of these values is set in Home Assistant:
+The dashboard shows what the boiler reports. Only the ash box capacity and the pellet price are options of the dashboard; nothing else in the pellets section is set in Home Assistant:
 
 | Value | Comes from | To change it |
 |---|---|---|
-| Store capacity (`L_storage_max`), current fill level (`L_storage_fill`), warning threshold (`L_storage_min`) | The boiler's own pellet store settings | On the Touch or in the Ökofen app, in the pellet store settings. Enter the new fill level after every delivery or refill of a bag silo; the boiler then counts it down by its consumption |
+| Store capacity (`L_storage_max`), current fill level (`L_storage_fill`), warning threshold (`L_storage_min`) | The boiler: the integration reads them only, its JSON interface offers no way to set them | On the boiler itself, on the Touch or in the Ökofen app, where your firmware offers the pellet store settings |
 | Ash in the ash box (`sensor.<name>_pe1_ash_fill`) | The boiler's own ash count, from its daily log | Press *Asche rücksetzen* on the Touch or in the app after emptying the box. The value updates with the next daily log |
 | Ash box capacity | The dashboard itself | Pass `ash_box_kg` when generating the dashboard (default 7 kg), or change `const max` in the ash box card |
+| Pellet price | The dashboard itself | Pass `pellet_price` when generating the dashboard |
 
-A fill level of 0 kg or a capacity that does not match your store means the store settings on the boiler were never filled in or are out of date.
+A fill level of 0 kg or a capacity that does not match your store may mean that the store settings on the boiler were never filled in or are out of date.
 
 ## What adapts to your installation
 
