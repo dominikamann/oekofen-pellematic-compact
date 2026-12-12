@@ -730,3 +730,24 @@ def test_an_installation_without_the_room_value_names_no_room_entity():
     entities = {k: v for k, v in _entities(REFERENCE_FIXTURE).items() if "roomtemp_act" not in k}
     text = dashboard.to_yaml(dashboard.generate(entities))
     assert "roomtemp_act" not in text
+
+
+@needs_node
+def test_the_hot_water_card_shows_whether_its_pump_runs_like_the_circuit_card():
+    """Discussion #5 (sebgiraud): 'Pumpe' / 'Pumpe aus' as on the heating circuit card."""
+    view = dashboard.generate(_entities(REFERENCE_FIXTURE))
+    card = _card(view, "'mdi:shower-head', 'Warmwasser")
+    base = {"sensor.pellematic_ww1_l_ontemp_act": 50}
+    running, stopped = _render([
+        {"body": card, "states": _states(**base, **{"binary_sensor.pellematic_ww1_l_pump": "on"})},
+        {"body": card, "states": _states(**base, **{"binary_sensor.pellematic_ww1_l_pump": "off"})},
+    ])
+    assert "Pumpe" in running and "Pumpe aus" not in running
+    assert "Pumpe aus" in stopped
+
+
+def test_a_hot_water_circuit_without_the_pump_value_names_no_pump_entity():
+    entities = {k: v for k, v in _entities(REFERENCE_FIXTURE).items() if "ww1_l_pump" not in k}
+    view = dashboard.generate(entities)
+    card = _card(view, "'mdi:shower-head', 'Warmwasser")
+    assert "binary_sensor.pellematic_ww1_l_pump" not in card
