@@ -158,7 +158,9 @@ async def test_unload_while_reading_does_not_mark_the_history_as_read(
 async def test_circuits_that_appear_after_setup_are_seeded_too(
     recorder_mock, hass, hass_storage, enable_custom_integrations
 ):
-    """The boiler was unreachable while Home Assistant started."""
+    """The boiler was unreachable while Home Assistant started: setup waits, then seeds from history."""
+    from homeassistant.config_entries import ConfigEntryState
+
     data = _data()
     entry = await _setup(hass, data)
     await hass.async_block_till_done(wait_background_tasks=True)
@@ -170,18 +172,15 @@ async def test_circuits_that_appear_after_setup_are_seeded_too(
     with patch(FETCH, side_effect=OSError("down")):
         await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done(wait_background_tasks=True)
-    monitor = _monitor(hass)
-    assert monitor.diagnosis.curves == {}
+    assert entry.state is ConfigEntryState.SETUP_RETRY  # nothing started half way
 
-    await _poll(hass, data)
-    await hass.async_block_till_done(wait_background_tasks=True)
-    curve = monitor.diagnosis.curves["hk1"]
+    with patch(FETCH, return_value=data):
+        assert await hass.config_entries.async_reload(entry.entry_id)  # what the retry does
+        await hass.async_block_till_done(wait_background_tasks=True)
+    curve = _monitor(hass).diagnosis.curves["hk1"]
     assert curve.history_checked is True
     assert curve.curve_status == "determined"
     assert curve.slope == pytest.approx(1.0, abs=0.01)
-    with patch(FETCH, return_value=data):
-        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=61))  # let the setup retry finish
-        await hass.async_block_till_done(wait_background_tasks=True)
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 

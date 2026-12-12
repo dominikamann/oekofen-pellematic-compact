@@ -89,6 +89,9 @@ JSON interface URL. Character set, API variant and connected components (heating
 water, buffer, solar, heat pump, ...) are detected automatically. Entities appear within about a
 minute.
 
+If the heater does not answer when Home Assistant starts, the integration shows **Retrying setup**
+with the reason and tries again by itself; nothing else needs to be done.
+
 If you add hardware later, for example a new heating circuit, call the action
 **Re-discover components** - no need to re-add the integration (see [Actions](#actions)).
 

@@ -87,3 +87,11 @@ def test_the_readme_backs_the_docs_rules():
     assert "## Actions" in readme
     for action in ("oekofen_pellematic_compact.rediscover_components", "oekofen_pellematic_compact.generate_dashboard"):
         assert action in readme
+
+
+def test_test_before_setup_is_really_done():
+    source = (BASE / "__init__.py").read_text(encoding="utf-8")
+    setup = source[source.index("async def async_setup_entry("):]
+    setup = setup[: setup.index("\nasync def ") if "\nasync def " in setup else len(setup)]
+    assert _status(_rules()["test-before-setup"]) == "done"
+    assert "raise ConfigEntryNotReady(" in setup
