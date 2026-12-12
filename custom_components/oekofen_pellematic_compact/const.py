@@ -1,5 +1,7 @@
 """Constants for the Ökofen Pellematic Compact integration."""
 
+import re
+
 # Domain and basic configuration
 DOMAIN = "oekofen_pellematic_compact"
 DEFAULT_NAME = "Pellematic"
@@ -45,6 +47,20 @@ DEFAULT_API_SUFFIX = "?"  # Modern firmware uses "?", old firmware needs "??"
 ATTR_STATUS_DESCRIPTION = "status_description"
 ATTR_MANUFACTURER = "Ökofen"
 ATTR_MODEL = "Pellematic Compact"
+
+
+_URL_PATH = re.compile(r"(https?://[^/\s'\"]+)/[^\s'\"]*", re.IGNORECASE)
+# Some errors quote only the path ('/<secret>/all?'), without scheme and host.
+_JSON_PATH = re.compile(r"/?[^\s'\"/:()]+/all\b\?*")
+
+
+def mask_urls(text) -> str:
+    """Log and error texts may quote the JSON URL, whose path starts with the JSON password.
+
+    Keeps scheme, IP and port of every URL and replaces its path; a bare
+    '<segment>/all' path is replaced too.
+    """
+    return _JSON_PATH.sub("/***/all", _URL_PATH.sub(r"\1/***", str(text)))
 
 
 class ApiUsagePageError(Exception):

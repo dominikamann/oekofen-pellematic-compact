@@ -26,6 +26,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 from .migration import async_migrate_entity_ids, async_check_and_warn_entity_changes, entity_warning_notification_id, ENTITY_WARNING_SHOWN_KEY, MIGRATION_NOTIFICATION_SHOWN_KEY
 from .const import (
+    mask_urls,
     CONF_CHARSET,
     DEFAULT_CHARSET,
     CONF_API_SUFFIX,
@@ -149,7 +150,7 @@ def _probe_api_url(url: str, timeout: int = 10) -> Optional[tuple[Dict[str, Any]
         response = urllib.request.urlopen(req, timeout=timeout)
         raw_data = response.read()
     except Exception as e:
-        _LOGGER.debug("API probe failed for suffix on %s: %s", url[-2:], e)
+        _LOGGER.debug("API probe failed for suffix on %s: %s", url[-2:], mask_urls(e))
         return None
     finally:
         if response is not None:
@@ -164,7 +165,7 @@ def _probe_api_url(url: str, timeout: int = 10) -> Optional[tuple[Dict[str, Any]
         str_response = str_response.replace("L_statetext:", 'L_statetext":')
         data = json.loads(str_response, strict=False)
     except Exception as e:
-        _LOGGER.debug("API probe parse failed: %s", e)
+        _LOGGER.debug("API probe parse failed: %s", mask_urls(e))
         return None
 
     if not isinstance(data, dict) or not data:
@@ -547,15 +548,7 @@ def _heater_address(host: str) -> str:
         return "the configured URL"
 
 
-_URL_PATH = re.compile(r"(https?://[^/\s'\"]+)/[^\s'\"]*", re.IGNORECASE)
-
-
-def _mask_urls(text: str) -> str:
-    """Error texts may quote the JSON URL; its path starts with the JSON password.
-
-    Keeps scheme, IP and port of every URL in the text and replaces the path.
-    """
-    return _URL_PATH.sub(r"\1/***", text)
+_mask_urls = mask_urls  # kept for the tests
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -929,8 +922,8 @@ async def rediscover_and_update_entry(hass: HomeAssistant, entry: ConfigEntry) -
     except HomeAssistantError:
         raise
     except Exception as e:
-        _LOGGER.error("Failed to re-discover components: %s", e)
-        raise HomeAssistantError(f"Re-discovering the components failed: {e}") from e
+        _LOGGER.error("Failed to re-discover components: %s", mask_urls(e))
+        raise HomeAssistantError(f"Re-discovering the components failed: {mask_urls(e)}") from e
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:

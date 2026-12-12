@@ -131,4 +131,8 @@ def test_the_password_is_masked():
         "failed http://192.0.2.1:4321/*** and HTTPS://heater.local/***"
     )
     assert _mask_urls("no url here") == "no url here"
+    # errors that quote only the path
+    assert PASSWORD not in _mask_urls(f"URL can't contain control characters. '/{PASSWORD}/all?' (found at least ' ')")
+    assert PASSWORD not in _mask_urls(f"unknown url type: '{PASSWORD}/all??'")
+    assert _mask_urls("timed out") == "timed out"
     assert _mask_urls("http://192.0.2.1:4321") == "http://192.0.2.1:4321"
