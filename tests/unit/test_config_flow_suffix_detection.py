@@ -126,3 +126,19 @@ def test_request_errors_are_told_apart(monkeypatch, error, message):
 def test_request_without_detection_decodes_with_the_flow_charset(monkeypatch):
     _install_urlopen(monkeypatch, single=_MODERN)
     assert cf.OekofenPellematicCompactConfigFlow()._fetch_with_suffix(HOST, "?") == json.loads(_MODERN)
+
+
+def test_the_flow_logs_no_password(monkeypatch, caplog):
+    import logging
+
+    secret = "Zz9secret"
+    url = f"http://192.168.1.50:4321/{secret}/all"
+
+    def _urlopen(req, timeout=None):
+        raise ValueError(f"unknown url type: '{secret}/all?'")
+
+    monkeypatch.setattr(cf.urllib.request, "urlopen", _urlopen)
+    caplog.set_level(logging.DEBUG)
+    with pytest.raises(Exception):
+        cf.OekofenPellematicCompactConfigFlow()._fetch_api_data(url)
+    assert caplog.text and secret not in caplog.text

@@ -50,6 +50,7 @@ from .const import (
     DEFAULT_NUM_OF_BUFFER_STORAGE,
     ApiUsagePageError,
     is_api_usage_page,
+    mask_urls,
 )
 
 from homeassistant.core import HomeAssistant, callback
@@ -236,11 +237,11 @@ class OekofenPellematicCompactConfigFlow(config_entries.ConfigFlow, domain=DOMAI
             data, charset = self._fetch_with_suffix(host, "?", detect_charset=True)
         except Exception as err:
             # '?' itself failed - fall back to '??' before giving up.
-            _LOGGER.warning("API '?' failed (%s) - trying '??' as fallback...", err)
+            _LOGGER.warning("API '?' failed (%s) - trying '??' as fallback...", mask_urls(err))
             try:
                 data, charset = self._fetch_with_suffix(host, "??", detect_charset=True)
             except Exception as err2:
-                _LOGGER.error("Failed to fetch API data with '?' and '??': %s", err2)
+                _LOGGER.error("Failed to fetch API data with '?' and '??': %s", mask_urls(err2))
                 raise
             _LOGGER.info("API '??' works while '?' failed - old firmware, suffix '??'")
             return data, charset, "??", True
@@ -256,7 +257,7 @@ class OekofenPellematicCompactConfigFlow(config_entries.ConfigFlow, domain=DOMAI
         try:
             double_data, double_charset = self._fetch_with_suffix(host, "??", detect_charset=True)
         except Exception as probe_err:
-            _LOGGER.debug("API '??' probe failed: %s", probe_err)
+            _LOGGER.debug("API '??' probe failed: %s", mask_urls(probe_err))
         else:
             if api_response_has_metadata(double_data):
                 _LOGGER.info("API '??' has richer metadata - old firmware, suffix '??'")
@@ -283,7 +284,7 @@ class OekofenPellematicCompactConfigFlow(config_entries.ConfigFlow, domain=DOMAI
         
         import logging
         _LOGGER = logging.getLogger(__name__)
-        _LOGGER.debug("Fetching API data from: %s", url.replace(url.split('/')[4], '[PASSWORD]') if len(url.split('/')) > 4 else '[URL]')
+        _LOGGER.debug("Fetching API data from: %s", mask_urls(url))
         
         req = urllib.request.Request(url)
         response = None
@@ -329,7 +330,7 @@ class OekofenPellematicCompactConfigFlow(config_entries.ConfigFlow, domain=DOMAI
         except Exception as e:
             import logging
             _LOGGER = logging.getLogger(__name__)
-            _LOGGER.error("Unexpected error while fetching API data: %s", e)
+            _LOGGER.error("Unexpected error while fetching API data: %s", mask_urls(e))
             raise
         finally:
             if response is not None:
@@ -459,7 +460,7 @@ class OekofenPellematicCompactConfigFlow(config_entries.ConfigFlow, domain=DOMAI
                 except Exception as e:
                     import logging
                     _LOGGER = logging.getLogger(__name__)
-                    _LOGGER.error("Failed to connect or discover: %s", e)
+                    _LOGGER.error("Failed to connect or discover: %s", mask_urls(e))
                     errors["base"] = "usage_page" if isinstance(e, ApiUsagePageError) else "cannot_connect"
                     # Ensure charset and old_firmware have fallback values
                     user_input.setdefault(CONF_CHARSET, DEFAULT_CHARSET)
@@ -629,7 +630,7 @@ class OekofenPellematicCompactConfigFlow(config_entries.ConfigFlow, domain=DOMAI
                 except Exception as e:
                     import logging
                     _LOGGER = logging.getLogger(__name__)
-                    _LOGGER.error("Failed to connect during reconfigure: %s", e)
+                    _LOGGER.error("Failed to connect during reconfigure: %s", mask_urls(e))
                     errors["base"] = "usage_page" if isinstance(e, ApiUsagePageError) else "cannot_connect"
                     # Ensure charset and API suffix have fallback values
                     user_input.setdefault(CONF_CHARSET, current_config.get(CONF_CHARSET, DEFAULT_CHARSET))
