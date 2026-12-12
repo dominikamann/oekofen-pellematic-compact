@@ -31,17 +31,17 @@ const ev = (code, hass) => new Function('hass', 'return (' + code.trim().slice(5
 const temps = card.series.filter((s) => s.yaxis_id === 't');
 const t = card.yaxis.find((y) => y.id === 't');
 const w = { config: { yaxis: card.yaxis }, globals: { seriesYAxisReverseMap: card.series.map((s) => card.yaxis.findIndex((y) => y.id === s.yaxis_id)) } };
-const out = cases.map(({ states, values }) => {
-  const hass = { states };
+const out = cases.map(({ states, values, config }) => {
+  const hass = config ? { states, config } : { states };
   const label = ev(t.apex_config.labels.formatter, hass);
   const tooltip = ev(card.apex_config.tooltip.y.formatter, hass);
   const index = card.series.indexOf(temps[0]);
   const mod = card.series.findIndex((s) => s.yaxis_id === 'm');
   return {
     transforms: temps.map((s) => new Function('x', 'hass', 'entity', "'use strict'; " + s.transform)),
-    hass, label, tooltip, index, mod,
+    hass, label, tooltip, index, mod, title: ev(t.apex_config.title.text, hass),
   };
-}).map(({ transforms, hass, label, tooltip, index, mod }, n) => {
+}).map(({ transforms, hass, label, tooltip, index, mod, title }, n) => {
   const values = cases[n].values;
   const mapped = values.map((v) => transforms[0](String(v), hass, {}));
   return {
@@ -52,6 +52,7 @@ const out = cases.map(({ states, values }) => {
     modulation: mod >= 0 ? tooltip(42, { seriesIndex: mod, w }) : null,
     unavailable: transforms[0]('unavailable', hass, {}),
     step: t.apex_config.stepSize,
+    title,
     min: ev(t.min, hass)(0.875),
     max: ev(t.max, hass)(9.155),
   };
@@ -146,3 +147,31 @@ def test_an_installation_without_the_outside_sensor_names_no_missing_entity():
 
 def test_the_chart_does_not_cache_transformed_points():
     assert _chart()["cache"] is False
+
+
+FAHRENHEIT = {"unit_system": {"temperature": "°F"}}
+
+
+@needs_node
+def test_with_fahrenheit_the_outside_temperature_gets_the_fine_part_too():
+    """The range sensor's attributes stay °C; Home Assistant hands the chart °F states (memory: pending °F)."""
+    outside_f = [34.7, 39.2, 44.6]  # 1.5, 4 and 7 °C
+    values = outside_f + [113.9, 142.5, 176]
+    [fahrenheit] = _run(_chart(), [{"states": _range(1.5, 7), "values": values, "config": FAHRENHEIT}])
+
+    assert fahrenheit["same_everywhere"]
+    assert all(0 <= u <= 3 for u in fahrenheit["mapped"][:3]), fahrenheit["mapped"]  # the fine part
+    assert all(u > 3 for u in fahrenheit["mapped"][3:])
+    assert fahrenheit["tooltips"] == [f"<strong>{v:.1f} °F</strong>" for v in values]
+    assert fahrenheit["title"] == "°F"
+
+
+@needs_node
+def test_celsius_keeps_its_unit_with_or_without_a_unit_system():
+    [plain, metric] = _run(_chart(), [
+        {"states": _range(1.5, 7), "values": VALUES},
+        {"states": _range(1.5, 7), "values": VALUES, "config": {"unit_system": {"temperature": "°C"}}},
+    ])
+    assert plain["mapped"] == metric["mapped"]
+    assert plain["title"] == metric["title"] == "°C"
+    assert metric["tooltips"][6] == "<strong>45.5 °C</strong>"

@@ -263,6 +263,7 @@ sections:
         return `<div style="text-align:left">${head('mdi:radiator', 'Circuit de chauffage', tcol(vl), !S('binary_sensor.pellematic_hk1_l_pump') ? '' : pump ? badge('Pompe', '#26C6DA', true) : badge('Pompe arrêtée', '#9E9E9E'))}
           ${big(vl, 'Départ · Consigne ' + fmt(vs,0) + ' °C')}
           ${row('État', stext('sensor.pellematic_hk1_l_statetext'))}
+          ${(() => { const ri = n('sensor.pellematic_hk1_l_roomtemp_act'); return isNaN(ri) || ri === 0 ? '' : row('Ambiante mesurée', fmt(ri,1) + ' °C'); })()}
           ${row('Consigne ambiante', fmt(n('sensor.pellematic_hk1_l_roomtemp_set'),0) + ' °C')}
           ${slope && !isNaN(parseFloat(slope.state)) ? row('Courbe de chauffe', 'Pente ' + fmt(parseFloat(slope.state),1) + ' · ' + fmt(slope.attributes.flow_at_0,0) + '° à 0°') : ''}
         </div>`;
@@ -451,8 +452,9 @@ sections:
         const stext = (e) => { const s = S(e); return s ? s.state.split('|').map(x => x.trim()).filter(Boolean).join(' · ') : '–'; };
 
         const SRC = 'sensor.pellematic_pu1_l_tpo_act', srcName = 'Tampon haut', srcOver = 'Tampon au-dessus de la consigne';
-        const E = {vl: 'sensor.pellematic_hk1_l_flowtemp_act', vs: 'sensor.pellematic_hk1_l_flowtemp_set', po: SRC, pm: 'sensor.pellematic_pu1_l_tpm_act', out: 'sensor.pellematic_system_l_ambient', rs: 'sensor.pellematic_hk1_l_roomtemp_set', st: 'sensor.pellematic_hk1_l_state', sur: 'sensor.pellematic_hk1_flow_surplus', ty: 'sensor.pellematic_hk1_circuit_type', diag: 'sensor.pellematic_diagnosis'};
-        const vl = n(E.vl), vs = n(E.vs), po = n(E.po), pm = n(E.pm), out = n(E.out), rs = n(E.rs);
+        const E = {vl: 'sensor.pellematic_hk1_l_flowtemp_act', vs: 'sensor.pellematic_hk1_l_flowtemp_set', po: SRC, pm: 'sensor.pellematic_pu1_l_tpm_act', out: 'sensor.pellematic_system_l_ambient', rs: 'sensor.pellematic_hk1_l_roomtemp_set', ri: 'sensor.pellematic_hk1_l_roomtemp_act', st: 'sensor.pellematic_hk1_l_state', sur: 'sensor.pellematic_hk1_flow_surplus', ty: 'sensor.pellematic_hk1_circuit_type', diag: 'sensor.pellematic_diagnosis'};
+        const vl = n(E.vl), vs = n(E.vs), po = n(E.po), pm = n(E.pm), out = n(E.out), rs = n(E.rs), ri = n(E.ri);
+        const room = !isNaN(ri) && ri !== 0;  // sans sonde d’ambiance, le régulateur indique 0
         const sur = S(E.sur), ty = S(E.ty), hk = S(E.st), dg = S(E.diag);
         const d = vl - vs, res = po - vs;
         const idle = !isNaN(vs) && vs <= 10;  // consigne en hors gel, le circuit ne chauffe pas
@@ -491,7 +493,7 @@ sections:
             ${tile('Circuit', ty ? (mixed ? 'mélangé' : ty.state === 'unmixed' ? 'non mélangé' : '–') : '–', ty && ty.attributes.source === 'learned' ? 'appris' : 'selon régulation')}
             ${tile('Tampon mi-hauteur', fmt(pm,1) + '°', 'en dessous du haut ' + fmt(po - pm,1) + ' K')}
             ${tile('Extérieur', fmt(out,0) + '°', 'Sonde extérieure')}
-            ${tile('Consigne ambiante', fmt(rs,0) + '°', 'Circuit de chauffage')}
+            ${room ? tile('Ambiante mesurée', fmt(ri,1) + '°', 'Consigne ' + fmt(rs,0) + '°') : tile('Consigne ambiante', fmt(rs,0) + '°', 'Circuit de chauffage')}
           </div>
           <div style="font-size:12px;color:var(--secondary-text-color);margin-top:8px;line-height:1.45">${note}</div>
         </div>`;
@@ -890,17 +892,17 @@ sections:
         x:
           format: dd.MM. HH:mm
         y:
-          formatter: 'EVAL:(u, o) => { if (u == null) return ''''; const y = o.w.config.yaxis[o.w.globals.seriesYAxisReverseMap[o.seriesIndex]]; if (!y || y.id !== ''t'') return ''<strong>'' + Math.round(u) + '' %</strong>''; const h = [hass, (document.querySelector(''home-assistant'') || {}).hass].find((x) => x && x.states); const r = h && h.states[''sensor.pellematic_system_outside_range_48h'']; const lo = parseFloat(r && r.attributes.lowest), hi = parseFloat(r && r.attributes.highest); const top = Math.ceil((hi + 2) / 10) * 10, step = Math.max(1, Math.ceil((top - lo + 2) / 3)); const split = isFinite(lo) && isFinite(hi) && step < 10; const real = (u) => split ? (u <= 3 ? top - (3 - u) * step : top + (u - 3) * 10) : u * 10; return ''<strong>'' + real(u).toFixed(1) + '' °C</strong>''; }'
+          formatter: 'EVAL:(u, o) => { if (u == null) return ''''; const y = o.w.config.yaxis[o.w.globals.seriesYAxisReverseMap[o.seriesIndex]]; if (!y || y.id !== ''t'') return ''<strong>'' + Math.round(u) + '' %</strong>''; const h = [hass, (document.querySelector(''home-assistant'') || {}).hass].find((x) => x && x.states); const r = h && h.states[''sensor.pellematic_system_outside_range_48h'']; const F = (((h && h.config) || {}).unit_system || {}).temperature === ''°F''; const f = (c) => F ? c * 9 / 5 + 32 : c; const lo = f(parseFloat(r && r.attributes.lowest)), hi = f(parseFloat(r && r.attributes.highest)); const top = Math.ceil((hi + 2) / 10) * 10, step = Math.max(1, Math.ceil((top - lo + 2) / 3)); const split = isFinite(lo) && isFinite(hi) && step < 10; const real = (u) => split ? (u <= 3 ? top - (3 - u) * step : top + (u - 3) * 10) : u * 10; return ''<strong>'' + real(u).toFixed(1) + (F ? '' °F'' : '' °C'') + ''</strong>''; }'
     yaxis:
     - id: t
       min: EVAL:(m) => Math.floor(m)
       max: EVAL:(m) => Math.ceil(m)
       apex_config:
         title:
-          text: °C
+          text: 'EVAL:(() => { const h = [hass, (document.querySelector(''home-assistant'') || {}).hass].find((x) => x && x.config); return (((h && h.config) || {}).unit_system || {}).temperature === ''°F'' ? ''°F'' : ''°C''; })()'
         stepSize: 1
         labels:
-          formatter: 'EVAL:(u) => { const h = [hass, (document.querySelector(''home-assistant'') || {}).hass].find((x) => x && x.states); const r = h && h.states[''sensor.pellematic_system_outside_range_48h'']; const lo = parseFloat(r && r.attributes.lowest), hi = parseFloat(r && r.attributes.highest); const top = Math.ceil((hi + 2) / 10) * 10, step = Math.max(1, Math.ceil((top - lo + 2) / 3)); const split = isFinite(lo) && isFinite(hi) && step < 10; const real = (u) => split ? (u <= 3 ? top - (3 - u) * step : top + (u - 3) * 10) : u * 10; return Math.round(real(u)); }'
+          formatter: 'EVAL:(u) => { const h = [hass, (document.querySelector(''home-assistant'') || {}).hass].find((x) => x && x.states); const r = h && h.states[''sensor.pellematic_system_outside_range_48h'']; const F = (((h && h.config) || {}).unit_system || {}).temperature === ''°F''; const f = (c) => F ? c * 9 / 5 + 32 : c; const lo = f(parseFloat(r && r.attributes.lowest)), hi = f(parseFloat(r && r.attributes.highest)); const top = Math.ceil((hi + 2) / 10) * 10, step = Math.max(1, Math.ceil((top - lo + 2) / 3)); const split = isFinite(lo) && isFinite(hi) && step < 10; const real = (u) => split ? (u <= 3 ? top - (3 - u) * step : top + (u - 3) * 10) : u * 10; return Math.round(real(u)); }'
     - id: m
       opposite: true
       min: 0
@@ -934,7 +936,9 @@ sections:
       yaxis_id: t
       transform: |-
         const r = hass.states['sensor.pellematic_system_outside_range_48h'];
-        const v = parseFloat(x), lo = parseFloat(r && r.attributes.lowest), hi = parseFloat(r && r.attributes.highest);
+        // the range sensor keeps °C in its attributes; the temperatures come in the unit of Home Assistant
+        const f = (((hass.config || {}).unit_system || {}).temperature === '°F') ? (c) => c * 9 / 5 + 32 : (c) => c;
+        const v = parseFloat(x), lo = f(parseFloat(r && r.attributes.lowest)), hi = f(parseFloat(r && r.attributes.highest));
         const top = Math.ceil((hi + 2) / 10) * 10, step = Math.max(1, Math.ceil((top - lo + 2) / 3));
         if (!isFinite(v)) return x;
         if (!isFinite(lo) || !isFinite(hi) || step >= 10) return v / 10;
@@ -951,7 +955,9 @@ sections:
       yaxis_id: t
       transform: |-
         const r = hass.states['sensor.pellematic_system_outside_range_48h'];
-        const v = parseFloat(x), lo = parseFloat(r && r.attributes.lowest), hi = parseFloat(r && r.attributes.highest);
+        // the range sensor keeps °C in its attributes; the temperatures come in the unit of Home Assistant
+        const f = (((hass.config || {}).unit_system || {}).temperature === '°F') ? (c) => c * 9 / 5 + 32 : (c) => c;
+        const v = parseFloat(x), lo = f(parseFloat(r && r.attributes.lowest)), hi = f(parseFloat(r && r.attributes.highest));
         const top = Math.ceil((hi + 2) / 10) * 10, step = Math.max(1, Math.ceil((top - lo + 2) / 3));
         if (!isFinite(v)) return x;
         if (!isFinite(lo) || !isFinite(hi) || step >= 10) return v / 10;
@@ -968,7 +974,9 @@ sections:
       yaxis_id: t
       transform: |-
         const r = hass.states['sensor.pellematic_system_outside_range_48h'];
-        const v = parseFloat(x), lo = parseFloat(r && r.attributes.lowest), hi = parseFloat(r && r.attributes.highest);
+        // the range sensor keeps °C in its attributes; the temperatures come in the unit of Home Assistant
+        const f = (((hass.config || {}).unit_system || {}).temperature === '°F') ? (c) => c * 9 / 5 + 32 : (c) => c;
+        const v = parseFloat(x), lo = f(parseFloat(r && r.attributes.lowest)), hi = f(parseFloat(r && r.attributes.highest));
         const top = Math.ceil((hi + 2) / 10) * 10, step = Math.max(1, Math.ceil((top - lo + 2) / 3));
         if (!isFinite(v)) return x;
         if (!isFinite(lo) || !isFinite(hi) || step >= 10) return v / 10;
@@ -985,7 +993,9 @@ sections:
       yaxis_id: t
       transform: |-
         const r = hass.states['sensor.pellematic_system_outside_range_48h'];
-        const v = parseFloat(x), lo = parseFloat(r && r.attributes.lowest), hi = parseFloat(r && r.attributes.highest);
+        // the range sensor keeps °C in its attributes; the temperatures come in the unit of Home Assistant
+        const f = (((hass.config || {}).unit_system || {}).temperature === '°F') ? (c) => c * 9 / 5 + 32 : (c) => c;
+        const v = parseFloat(x), lo = f(parseFloat(r && r.attributes.lowest)), hi = f(parseFloat(r && r.attributes.highest));
         const top = Math.ceil((hi + 2) / 10) * 10, step = Math.max(1, Math.ceil((top - lo + 2) / 3));
         if (!isFinite(v)) return x;
         if (!isFinite(lo) || !isFinite(hi) || step >= 10) return v / 10;
@@ -1002,7 +1012,9 @@ sections:
       yaxis_id: t
       transform: |-
         const r = hass.states['sensor.pellematic_system_outside_range_48h'];
-        const v = parseFloat(x), lo = parseFloat(r && r.attributes.lowest), hi = parseFloat(r && r.attributes.highest);
+        // the range sensor keeps °C in its attributes; the temperatures come in the unit of Home Assistant
+        const f = (((hass.config || {}).unit_system || {}).temperature === '°F') ? (c) => c * 9 / 5 + 32 : (c) => c;
+        const v = parseFloat(x), lo = f(parseFloat(r && r.attributes.lowest)), hi = f(parseFloat(r && r.attributes.highest));
         const top = Math.ceil((hi + 2) / 10) * 10, step = Math.max(1, Math.ceil((top - lo + 2) / 3));
         if (!isFinite(v)) return x;
         if (!isFinite(lo) || !isFinite(hi) || step >= 10) return v / 10;
@@ -1019,7 +1031,9 @@ sections:
       yaxis_id: t
       transform: |-
         const r = hass.states['sensor.pellematic_system_outside_range_48h'];
-        const v = parseFloat(x), lo = parseFloat(r && r.attributes.lowest), hi = parseFloat(r && r.attributes.highest);
+        // the range sensor keeps °C in its attributes; the temperatures come in the unit of Home Assistant
+        const f = (((hass.config || {}).unit_system || {}).temperature === '°F') ? (c) => c * 9 / 5 + 32 : (c) => c;
+        const v = parseFloat(x), lo = f(parseFloat(r && r.attributes.lowest)), hi = f(parseFloat(r && r.attributes.highest));
         const top = Math.ceil((hi + 2) / 10) * 10, step = Math.max(1, Math.ceil((top - lo + 2) / 3));
         if (!isFinite(v)) return x;
         if (!isFinite(lo) || !isFinite(hi) || step >= 10) return v / 10;

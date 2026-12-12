@@ -700,3 +700,33 @@ def test_every_boiler_with_a_daily_figure_gets_the_consumption_chart(fixture):
     view = dashboard.generate(_entities(fixture))
     charts = [card["header"]["title"] for card in _cards(view) if card["type"] == "custom:apexcharts-card"]
     assert ("Pelletverbrauch pro Tag" in charts) == reports
+
+
+@needs_node
+def test_a_circuit_with_a_room_sensor_shows_the_measured_room_temperature():
+    """Discussion #218 (LeNicoDesBois): 'Raum Ist' next to 'Raum Soll'; without a sensor the controller reports 0."""
+    view = dashboard.generate(_entities(REFERENCE_FIXTURE))
+    circuit, check = _card(view, "'mdi:radiator', 'Heizkreis"), _card(view, "Vorlauf-Check")
+    room, room_set = "sensor.pellematic_hk1_l_roomtemp_act", "sensor.pellematic_hk1_l_roomtemp_set"
+    base = {"sensor.pellematic_hk1_l_flowtemp_act": 40, "sensor.pellematic_hk1_l_flowtemp_set": 40, room_set: 21}
+    with_sensor, without, missing = _render([
+        {"body": circuit, "states": _states(**base, **{room: 22.3})},
+        {"body": circuit, "states": _states(**base, **{room: 0})},
+        {"body": circuit, "states": _states(**base)},
+    ])
+    assert "Raum Ist" in with_sensor and "22,3 °C" in with_sensor and "Raum Soll" in with_sensor
+    for text in (without, missing):
+        assert "Raum Ist" not in text and "Raum Soll" in text
+
+    tile_with, tile_without = _render([
+        {"body": check, "states": _states(**base, **{room: 22.3})},
+        {"body": check, "states": _states(**base, **{room: 0})},
+    ])
+    assert "Raum Ist" in tile_with and "22,3°" in tile_with and "Soll 21°" in tile_with
+    assert "Raum Ist" not in tile_without and "Raum Soll" in tile_without
+
+
+def test_an_installation_without_the_room_value_names_no_room_entity():
+    entities = {k: v for k, v in _entities(REFERENCE_FIXTURE).items() if "roomtemp_act" not in k}
+    text = dashboard.to_yaml(dashboard.generate(entities))
+    assert "roomtemp_act" not in text
