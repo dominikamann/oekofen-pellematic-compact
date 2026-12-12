@@ -1,6 +1,7 @@
 # Ökofen Pellematic & GreenFOX Integration for Home Assistant
 
 [![Marketplace](https://img.shields.io/badge/Marketplace-Default-41BDF5.svg?style=flat-square)](https://www.hacs.xyz/docs/marketplace/)
+[![Active installations, as counted by Home Assistant's opt-in analytics](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fanalytics.home-assistant.io%2Fcustom_integrations.json&query=%24.oekofen_pellematic_compact.total&label=active%20installs%20%28HA%20analytics%29&color=41BDF5&style=flat-square)](https://analytics.home-assistant.io/)
 [![GitHub release](https://img.shields.io/github/v/release/dominikamann/oekofen-pellematic-compact?style=flat-square)](https://github.com/dominikamann/oekofen-pellematic-compact/releases)
 [![Since](https://img.shields.io/badge/since-2022-8A2BE2.svg?style=flat-square)](https://github.com/dominikamann/oekofen-pellematic-compact/commit/0aa1ab7c30a2fa58399ab335612a8fba13ac6f74)
 [![Tests](https://img.shields.io/github/actions/workflow/status/dominikamann/oekofen-pellematic-compact/tests.yml?branch=main&label=tests&style=flat-square)](https://github.com/dominikamann/oekofen-pellematic-compact/actions/workflows/tests.yml)
