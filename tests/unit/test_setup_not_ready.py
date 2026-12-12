@@ -61,7 +61,7 @@ def _entry(hass):
         Exception(f"unknown url type: 'http://192.0.2.1:4321/{PASSWORD}/all?'"),
     ],
 )
-async def test_a_silent_heater_leaves_the_entry_retrying(hass, error):
+async def test_a_silent_heater_leaves_the_entry_retrying(hass, caplog, error):
     entry = _entry(hass)
     with patch(FETCH, side_effect=error):
         assert not await hass.config_entries.async_setup(entry.entry_id)
@@ -71,6 +71,7 @@ async def test_a_silent_heater_leaves_the_entry_retrying(hass, error):
     assert "did not answer" in entry.reason
     assert PASSWORD not in entry.reason  # the reason is shown in the UI and the log
     assert not hass.states.async_entity_ids()  # no entity was created
+    assert PASSWORD not in caplog.text  # nor in the log
 
 
 async def test_an_empty_answer_leaves_the_entry_retrying(hass):
@@ -94,3 +95,36 @@ async def test_the_entry_loads_once_the_heater_answers(hass):
     assert entry.state is ConfigEntryState.LOADED
     assert entry.runtime_data.hub.data
     assert hass.states.async_entity_ids("sensor")
+
+
+async def test_the_first_fetch_waits_after_the_detection_asked_the_heater(hass, caplog):
+    """An entry without stored charset/suffix is detected first; the fetch right after must keep the 2.5 s."""
+    entry = _entry(hass)
+    data = {key: value for key, value in entry.data.items() if key not in (CONF_CHARSET, CONF_API_SUFFIX)}
+    hass.config_entries.async_update_entry(entry, data=data)
+    waits = []
+
+    async def _sleep(seconds, *args, **kwargs):
+        waits.append(seconds)
+
+    with patch(
+        "custom_components.oekofen_pellematic_compact._detect_api_config",
+        return_value=("utf-8", "?", False),
+    ), patch(FETCH, return_value=load_fixture("api_response_ext_zx.json")), patch(
+        "custom_components.oekofen_pellematic_compact.asyncio.sleep", side_effect=_sleep
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert waits and waits[0] > 2.5
+    assert entry.data[CONF_CHARSET] == "utf-8" and entry.data[CONF_API_SUFFIX] == "?"
+    assert PASSWORD not in caplog.text
+
+
+def test_the_password_is_masked():
+    from custom_components.oekofen_pellematic_compact import _heater_address, _without_password
+
+    url = f"http://192.0.2.1:4321/{PASSWORD}/all"
+    assert _heater_address(url) == "192.0.2.1:4321"
+    assert PASSWORD not in _without_password(f"failed: {url}?", url)
+    assert _without_password("no url here", "http://192.0.2.1:4321") == "no url here"

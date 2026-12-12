@@ -155,7 +155,7 @@ async def test_unload_while_reading_does_not_mark_the_history_as_read(
     assert _stored(hass_storage, entry) == {"hk1": False, "hk2": False}
 
 
-async def test_circuits_that_appear_after_setup_are_seeded_too(
+async def test_seeding_happens_after_a_retried_setup(
     recorder_mock, hass, hass_storage, enable_custom_integrations
 ):
     """The boiler was unreachable while Home Assistant started: setup waits, then seeds from history."""
