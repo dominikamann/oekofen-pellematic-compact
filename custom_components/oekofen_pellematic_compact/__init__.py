@@ -21,7 +21,7 @@ from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_NAME, CONF_HOST, CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.core import callback
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 from .migration import async_migrate_entity_ids, async_check_and_warn_entity_changes, entity_warning_notification_id, ENTITY_WARNING_SHOWN_KEY, MIGRATION_NOTIFICATION_SHOWN_KEY
@@ -538,6 +538,24 @@ def discover_components_from_api(data: Dict[str, Any]) -> Dict[str, Any]:
     
     return discovered
 
+def _heater_address(host: str) -> str:
+    """IP and port of the JSON URL, without the password in its path."""
+    try:
+        parsed = urllib.parse.urlparse(host)
+        return parsed.netloc or "the configured URL"
+    except ValueError:
+        return "the configured URL"
+
+
+def _without_password(text: str, host: str) -> str:
+    """Error texts may quote the URL; the JSON password is its first path segment."""
+    try:
+        password = urllib.parse.urlparse(host).path.strip("/").split("/")[0]
+    except ValueError:
+        return text
+    return text.replace(password, "***") if password else text
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up a Ökofen Pellematic Component."""
     host = entry.data[CONF_HOST].rstrip('?')  # Remove any existing suffix
@@ -586,16 +604,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     hub = PellematicHub(hass, name, host, scan_interval, charset, api_suffix)
 
-    # Pre-fetch API data before setting up platforms
-    # This ensures all platforms have data available immediately
-    try:
-        _LOGGER.debug("Pre-fetching API data for %s", name)
-        await hub.fetch_pellematic_data()
-        _LOGGER.info("Successfully pre-fetched API data for '%s' - %d top-level keys found", 
-                    name, len(hub.data) if hub.data else 0)
-    except Exception as e:
-        _LOGGER.error("Failed to pre-fetch API data for %s: %s", name, e)
-        # Continue anyway - platforms will retry later
+    # The heater must answer before anything starts: otherwise Home Assistant
+    # keeps the entry in "retrying setup", shows why and tries again by itself.
+    _LOGGER.debug("Pre-fetching API data for %s", name)
+    if not await hub.fetch_pellematic_data() or not hub.data:
+        reason = _without_password(str(hub.last_error or "empty answer"), host)
+        raise ConfigEntryNotReady(f"The heater at {_heater_address(host)} did not answer: {reason}")
+    _LOGGER.info("Successfully pre-fetched API data for '%s' - %d top-level keys found", name, len(hub.data))
 
     # Register the hub.
     entry.runtime_data = PellematicData(hub=hub)
@@ -969,6 +984,7 @@ class PellematicHub:
         self._unsub_interval_method = None
         self._sensors = []
         self.data = {}
+        self.last_error: Optional[Exception] = None  # of the last failed request
         self._last_fetch_time = 0.0  # Track last API call time for rate limiting
         # Ökofen requires >= 2500ms between requests; use a small margin so timing
         # jitter doesn't trip the boiler's "Wait at least 2500ms" 401 (issue #191).
@@ -1047,9 +1063,11 @@ class PellematicHub:
                     fetch_data, self._host, self._charset, self._api_suffix
                 )
                 self.data = result
+                self.last_error = None
                 return True
             except Exception as e:
-                _LOGGER.error("Failed to fetch Pellematic data: %s", e)
+                self.last_error = e
+                _LOGGER.error("Failed to fetch Pellematic data: %s", _without_password(str(e), self._host))
                 # Keep existing data if available
                 return False
     

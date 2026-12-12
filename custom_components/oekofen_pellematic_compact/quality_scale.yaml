@@ -36,9 +36,7 @@ rules:
     comment: Diagnosis, switch and lock entities set has_entity_name; the discovered sensor, binary_sensor, select, number and climate entities do not, and changing that needs an entity ID migration.
   runtime-data: done
   test-before-configure: done
-  test-before-setup:
-    status: todo
-    comment: Setup continues when the first request fails and the platforms retry every 60 s instead of raising ConfigEntryNotReady.
+  test-before-setup: done
   unique-config-entry:
     status: done
     comment: Duplicates are refused by unique ID and URL. Note - the unique ID is the JSON URL including the JSON password; an ID without it would be better.
