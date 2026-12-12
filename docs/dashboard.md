@@ -34,6 +34,19 @@ with only the components you have, your entity IDs, and in German, English or Fr
 | **History** | Temperatures over 48 h with the modulation as an area, and pellet consumption per day over three weeks next to the average outside temperature. In the 48 h chart the lower part of the °C axis is finer: it spans the outside temperature of the 48 h in three steps (for example −2, 2, 6, 10 °C in winter), above it each step is 10 K. Labels, tooltip and legend show the real values. In summer, when the outside temperature comes close to the flow, and right after installation every step is 10 K |
 | **Controls** | Operating modes, room and hot-water temperatures, one-time hot-water charge, eco mode, and the "maintenance done" button (with a confirmation). Collapsed at first, optionally behind a PIN |
 
+### Pellet store and ash box: where the values come from
+
+The dashboard shows what the boiler reports. Only the ash box capacity and the pellet price are options of the dashboard; nothing else in the pellets section is set in Home Assistant:
+
+| Value | Comes from | To change it |
+|---|---|---|
+| Store capacity (`L_storage_max`), current fill level (`L_storage_fill`), warning threshold (`L_storage_min`) | The boiler: the integration reads them only, its JSON interface offers no way to set them | On the boiler itself, on the Touch or in the Ökofen app, where your firmware offers the pellet store settings |
+| Ash in the ash box (`sensor.<name>_pe1_ash_fill`) | The boiler's own ash count, from its daily log | Press *Asche rücksetzen* on the Touch or in the app after emptying the box. The value updates with the next daily log |
+| Ash box capacity | The dashboard itself | Pass `ash_box_kg` when generating the dashboard (default 7 kg), or change `const max` in the ash box card |
+| Pellet price | The dashboard itself | Pass `pellet_price` when generating the dashboard |
+
+A fill level of 0 kg or a capacity that does not match your store may mean that the store settings on the boiler were never filled in or are out of date.
+
 ## What adapts to your installation
 
 | Your installation | The dashboard |
