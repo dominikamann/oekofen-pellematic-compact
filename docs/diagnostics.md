@@ -87,7 +87,7 @@ With the ash measurement switched off on the Touch the count stays at 0, and so 
 | `sensor.<name>_pe1_full_load_hours_since_maintenance` | Counts towards the next maintenance |
 | `button.<name>_pe1_maintenance_done` | **Press it after a cleaning or service.** Resets the maintenance counter and clears a cleaning warning right away |
 | `sensor.<name>_wp1_compressor_starts_per_day` / `_compressor_runtime_per_cycle` | Heat pump cycling (experimental). Attributes of `_compressor_runtime_per_cycle`: `runs_last_7_days`, `short_runs_last_7_days` (compressor runs under 10 minutes) and `short_run_share` in %, counted from the runs seen from start to end |
-| `sensor.<name>_hk1_heating_curve_slope` | Slope of the heating curve as the controller applies it, read back from the set points (experimental). Attributes: `status`, `base_point`, `offset`, `flow_at_0`, `flow_at_minus_10`, `scatter`, `heating_hours`, `outdoor_min` / `outdoor_max`, `configured_slope` where the firmware reports it, and `room_influence` where an Ökofen room sensor moves the set point and its part could be worked out |
+| `sensor.<name>_hk1_heating_curve_slope` | Slope of the heating curve as the controller applies it, read back from the set points (experimental). Attributes: `status`, `learning_progress`, `classes`, `spread`, `min_flow_limit` once recognised, `base_point`, `offset`, `flow_at_0`, `flow_at_minus_10`, `scatter`, `heating_hours`, `outdoor_min` / `outdoor_max`, `configured_slope` where the firmware reports it, and `room_influence` where an Ökofen room sensor moves the set point and its part could be worked out |
 | `sensor.<name>_hk1_circuit_type` | `mixed` or `unmixed`; no value while that is not clear yet (experimental) |
 | `sensor.<name>_hk1_flow_surplus` | How far the flow temperature sits above its set point on average while heating, in K (experimental) |
 | `sensor.<name>_system_outside_range_48h` | Span of the outside temperature over the last 48 h in K (firmware with metadata only). Attributes: `lowest`, `highest` (hourly, kept over a restart). The dashboard's 48 h chart uses them to give the outside temperature a finer part of its °C axis |
@@ -256,10 +256,24 @@ there are flags. The boiler, heat pump, circulation and Smart PV are not covered
   against 1.0 / 35, 1.5 / 25 and 1.2 / 25 on the controller. These are figures only - there is no finding and no recommendation yet; judging
   whether a curve suits the house needs room data, which is planned as a next step
   ([discussion #202](https://github.com/dominikamann/oekofen-pellematic-compact/discussions/202)).
-  - The value appears once there are 24 hours of heating over at least 6 K of outdoor
-    temperatures. If the last 90 days of long-term statistics hold that much, it is there right
-    after the update; otherwise it takes some days to weeks of heating. Until then `status` says
-    `learning`.
+  - The value appears once there are 24 hours of heating that follow the curve, spread over at
+    least four 2 K classes of (room set − outdoor) with at least an hour each, and at least 6 K
+    between the outermost classes. Only time counts in which the pump runs, the room set point is
+    15 °C or more and the flow set point is above the minimum flow temperature (once that limit was recognised), so mild days that
+    keep the circuit at that limit, and a deep night setback, add nothing. If the last 90 days
+    of long-term statistics hold that much, it is there right after the update; otherwise it
+    takes some days to weeks of heating. Until then `status` says `learning`, and these
+    attributes show how far it got:
+    - `learning_progress`: percent towards a curve, from whichever of heating time, classes and
+      spread is furthest behind (100 once the status is no longer `learning`).
+    - `heating_hours`: heating time that counted (it fades over about two weeks of heating, so
+      a changed curve takes over).
+    - `classes` and `spread`: classes with enough time (4 needed) and K between the outermost
+      ones (6 needed); `outdoor_min` / `outdoor_max` give the outdoor temperatures of those classes.
+    - `min_flow_limit`: the minimum flow temperature once recognised; readings at it are left out.
+  - Changing a curve that was already determined on the controller starts the learning over
+    once the readings clearly leave it, usually within a day: a blend of two curves would
+    describe neither.
   - **Room influence:** with an Ökofen room sensor the controller also shifts the flow set point
     by the room deviation. The diagnosis fits that as a second variable and reports it as the
     attribute `room_influence` (K of flow per K the room is below its set point); slope and offset
