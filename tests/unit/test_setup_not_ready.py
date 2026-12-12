@@ -122,9 +122,13 @@ async def test_the_first_fetch_waits_after_the_detection_asked_the_heater(hass, 
 
 
 def test_the_password_is_masked():
-    from custom_components.oekofen_pellematic_compact import _heater_address, _without_password
+    from custom_components.oekofen_pellematic_compact import _heater_address, _mask_urls
 
     url = f"http://192.0.2.1:4321/{PASSWORD}/all"
     assert _heater_address(url) == "192.0.2.1:4321"
-    assert PASSWORD not in _without_password(f"failed: {url}?", url)
-    assert _without_password("no url here", "http://192.0.2.1:4321") == "no url here"
+    assert _mask_urls(f"unknown url type: '{url}?'") == "unknown url type: 'http://192.0.2.1:4321/***'"
+    assert _mask_urls(f"failed {url}?? and HTTPS://heater.local/{PASSWORD}/pe1_x=1") == (
+        "failed http://192.0.2.1:4321/*** and HTTPS://heater.local/***"
+    )
+    assert _mask_urls("no url here") == "no url here"
+    assert _mask_urls("http://192.0.2.1:4321") == "http://192.0.2.1:4321"
