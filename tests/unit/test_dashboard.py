@@ -751,3 +751,13 @@ def test_a_hot_water_circuit_without_the_pump_value_names_no_pump_entity():
     view = dashboard.generate(entities)
     card = _card(view, "'mdi:shower-head', 'Warmwasser")
     assert "binary_sensor.pellematic_ww1_l_pump" not in card
+
+
+@pytest.mark.parametrize("fixture", FIXTURES)
+def test_charts_keep_the_classic_layout(fixture):
+    """Issue #271: apexcharts-card 3 draws cards without `layout` in its modern layout, which fades the
+    modulation area out and hides the legend. `classic` keeps the look in 2.5 and 3."""
+    view = dashboard.generate(_entities(fixture))
+    charts = [card for card in _cards(view) if card["type"] == "custom:apexcharts-card"]
+    assert charts
+    assert all(card.get("layout") == "classic" for card in charts)

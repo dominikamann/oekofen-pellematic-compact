@@ -70,7 +70,9 @@ The dashboard is a snapshot: after adding a component (and running the
   - [button-card](https://github.com/custom-cards/button-card)
   - [apexcharts-card](https://github.com/RomRider/apexcharts-card), **version 2.5 or newer**: the
     48 h temperature chart reads the integration's values in its own code, which older versions
-    cannot (they show a configuration error for that chart)
+    cannot (they show a configuration error for that chart). Version 3 works too: the charts keep
+    the classic look (`layout: classic`). A dashboard generated before v4.8.7b5 shows the modulation
+    of the 48 h chart faded out in version 3: generate it again, or add `layout: classic` to its charts
 - A current Home Assistant release (the view uses the sections layout and tile features)
 
 The heating curve, circuit type and flow surplus are marked *experimental*. They appear once the
@@ -188,6 +190,7 @@ Changes you made by hand are not carried over, so keep them in a separate view o
 | A card or row you expected is missing | The entity behind it is disabled, or your firmware does not report the value. Enable the entity and generate again |
 | The controls stay hidden after expanding, with no PIN tile either | The view names a lock or switch that no longer exists under that ID (renamed, disabled, or the PIN was removed). Generate the dashboard again and replace the view |
 | The action answers "The lock for the controls … is disabled" | Enable that entity under **Settings → Devices & services → Entities**, wait half a minute, and call the action again. Or call it without a PIN |
+| With apexcharts-card 3 the modulation in the 48 h chart is barely visible and the legend under the charts is gone | The view was generated before v4.8.7b5: generate it again, or add `layout: classic` to its charts |
 | A chart stays empty | apexcharts-card reads the recorder: new entities need some hours of history |
 | Texts of the boiler are in another language than the dashboard | Status texts come from the Touch in its own language, findings of the diagnostics module in the language of Home Assistant |
 

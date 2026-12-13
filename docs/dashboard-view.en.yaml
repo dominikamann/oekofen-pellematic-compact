@@ -514,6 +514,7 @@ sections:
     grid_options:
       columns: 12
   - type: custom:apexcharts-card
+    layout: classic
     graph_span: 48h
     update_interval: 5min
     header:
@@ -863,6 +864,7 @@ sections:
     icon: mdi:chart-line
     heading_style: title
   - type: custom:apexcharts-card
+    layout: classic
     graph_span: 48h
     update_interval: 5min
     cache: false
@@ -1041,6 +1043,7 @@ sections:
     grid_options:
       columns: full
   - type: custom:apexcharts-card
+    layout: classic
     graph_span: 21d
     span:
       end: day
