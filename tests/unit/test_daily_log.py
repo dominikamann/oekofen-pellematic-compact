@@ -906,6 +906,26 @@ def test_a_pellematic_32_kw_with_four_circuits():
     assert summary["ash_kg"] == 0.0
 
 
+def test_a_day_with_a_negative_pressure_fault():
+    """Discussion #218 (JB-Atari): the same Pellematic 32 kW, combustion chamber door left open after emptying the ash.
+
+    The boiler reports the faults PE 1 Unterdruck 5041 and 5042 (status 11,
+    Fehler1 5004100 and 5004200). The suction it started at 09:34 runs three
+    times between the faults, and the ignition at 10:12 ends in the second
+    fault: a failed ignition. After the door was shut it ignites at 10:25.
+    """
+    text = (Path(__file__).parent.parent / "fixtures" / "log_pellematic32_v404b_2026_12_12.csv").read_bytes()
+    columns, rows = parse(text.decode("iso-8859-1"))
+    summary = summarize(columns, rows, "pe1")
+    assert summary["date"] == "2026-12-12"
+    assert summary["ignitions"] == 9 and summary["ignitions_failed"] == 1
+    assert summary["ignition_minutes"] == [5, 5, 4, 1, 2, 4, 4, 4, 4]
+    assert summary["suctions"] == 6
+    assert summary["suction_times"] == ["07:01", "09:34", "09:36", "09:39", "19:41", "23:01"]
+    assert summary["suction_lengths"] == [3, 1, 1, 1, 5, 1]
+    assert summary["cleanings"] == 2 and summary["ash_kg"] == 0.0
+
+
 def test_a_compact_with_the_ash_measurement_off():
     """Discussion #218: a Pellematic Compact on V4.02b, German, suction system.
 
