@@ -399,7 +399,7 @@ sections:
 
         const ww = n('sensor.pellematic_ww1_l_ontemp_act'), wo = n('sensor.pellematic_ww1_l_offtemp_act');
         const pump = on('binary_sensor.pellematic_ww1_l_pump');
-        return `<div style="text-align:left">${head('mdi:shower-head', '⟦Warmwasser⟧⟪ww⟫', tcol(ww), pump ? badge('⟦lädt⟧', '#42A5F5', true) : '')}
+        return `<div style="text-align:left">${head('mdi:shower-head', '⟦Warmwasser⟧⟪ww⟫', tcol(ww), !S('binary_sensor.pellematic_ww1_l_pump') ? '' : pump ? badge('⟦Pumpe⟧', '#42A5F5', true) : badge('⟦Pumpe aus⟧', '#9E9E9E'))}
           ${big(ww, isNaN(wo) ? '⟦Ein-Fühler⟧' : '⟦Ein-Fühler⟧ · ⟦Aus⟧ ' + fmt(wo) + ' °C')}
           ${row('⟦Soll / Min⟧', fmt(n('number.pellematic_ww1_temp_max_set'),0) + ' / ' + fmt(n('number.pellematic_ww1_temp_min_set'),0) + ' °C')}⟪if:number.pellematic_ww1_temp_max_set⟫⟪if:number.pellematic_ww1_temp_min_set⟫
           ${row('⟦Status⟧', stext('sensor.pellematic_ww1_l_statetext'))}⟪if:sensor.pellematic_ww1_l_statetext⟫
