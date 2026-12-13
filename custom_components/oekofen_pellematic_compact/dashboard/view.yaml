@@ -660,6 +660,8 @@ sections:
     grid_options:
       columns: 12
   - type: custom:apexcharts-card
+    # classic: apexcharts-card 3 defaults to its modern layout, which fades the modulation area out (#271)
+    layout: classic
     graph_span: 48h
     update_interval: 5min
     header:
@@ -1044,6 +1046,8 @@ sections:
   # points, so no cache: a shifted span would put old points on the wrong scale. Needs
   # apexcharts-card 2.5 (hass in EVAL:, min/max as functions, legend_value: raw).
   - type: custom:apexcharts-card
+    # classic: apexcharts-card 3 defaults to its modern layout, which fades the modulation area out (#271)
+    layout: classic
     graph_span: 48h
     update_interval: 5min
     cache: false
@@ -1212,6 +1216,8 @@ sections:
     grid_options:
       columns: full
   - type: custom:apexcharts-card
+    # classic: apexcharts-card 3 defaults to its modern layout, which fades the modulation area out (#271)
+    layout: classic
     x_if: sensor.pellematic_pe1_storage_fill_today
     graph_span: 21d
     span:
