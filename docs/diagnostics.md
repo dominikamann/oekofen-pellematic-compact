@@ -87,7 +87,7 @@ With the ash measurement switched off on the Touch the count stays at 0, and so 
 | `sensor.<name>_pe1_full_load_hours_since_maintenance` | Counts towards the next maintenance |
 | `button.<name>_pe1_maintenance_done` | **Press it after a cleaning or service.** Resets the maintenance counter and clears a cleaning warning right away |
 | `sensor.<name>_wp1_compressor_starts_per_day` / `_compressor_runtime_per_cycle` | Heat pump cycling (experimental). Attributes of `_compressor_runtime_per_cycle`: `runs_last_7_days`, `short_runs_last_7_days` (compressor runs under 10 minutes) and `short_run_share` in %, counted from the runs seen from start to end |
-| `sensor.<name>_hk1_heating_curve_slope` | Slope of the heating curve as the controller applies it, read back from the set points (experimental). Attributes: `status`, `learning_progress`, `classes`, `spread`, `min_flow_limit` once recognised, `base_point`, `offset`, `flow_at_0`, `flow_at_minus_10`, `scatter`, `heating_hours`, `outdoor_min` / `outdoor_max`, `configured_slope` where the firmware reports it, and `room_influence` where an Ökofen room sensor moves the set point and its part could be worked out |
+| `sensor.<name>_hk1_heating_curve_slope` | Slope of the heating curve as the controller applies it, read back from the set points (experimental). Attributes: `status`, `undeterminable_reasons` while it is `undeterminable`, `learning_progress`, `classes`, `spread`, `min_flow_limit` once recognised, `base_point`, `offset`, `flow_at_0`, `flow_at_minus_10`, `scatter`, `heating_hours`, `outdoor_min` / `outdoor_max`, `configured_slope` where the firmware reports it, and `room_influence` where an Ökofen room sensor moves the set point and its part could be worked out |
 | `sensor.<name>_hk1_circuit_type` | `mixed` or `unmixed`; no value while that is not clear yet (experimental) |
 | `sensor.<name>_hk1_flow_surplus` | How far the flow temperature sits above its set point on average while heating, in K (experimental) |
 | `sensor.<name>_system_outside_range_48h` | Span of the outside temperature over the last 48 h in K (firmware with metadata only). Attributes: `lowest`, `highest` (hourly, kept over a restart). The dashboard's 48 h chart uses them to give the outside temperature a finer part of its °C axis |
@@ -294,6 +294,13 @@ there are flags. The boiler, heat pump, circulation and Smart PV are not covered
     around the curve (attribute `scatter`; more than 0.25 K - controllers follow their curve to
     a few hundredths). A curve that is cut off only in the very
     coldest hours can still read a few percent too flat.
+    The attribute `undeterminable_reasons` lists which of these applies:
+    - `scatter`: the readings lie farther from one curve than a controller's set points do.
+    - `bent`: the mild and the cold half of the readings differ in slope, as with a curve cut
+      off at a flow limit or one that is not a straight line.
+    - `flat`: the set point hardly follows the outdoor temperature.
+    - `room_influence`: the room sensor's part cannot be told from the weather's.
+    - `min_flow`: the circuit sits at its minimum flow temperature most of the time.
   - **After a change of the curve on the controller** the diagnosis starts over instead of
     showing a blend of old and new, and shows the new curve once it has a day of heating across
     enough different outdoor temperatures again. It notices a change when the set points lie

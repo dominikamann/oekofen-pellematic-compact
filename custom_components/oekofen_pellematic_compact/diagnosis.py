@@ -337,6 +337,12 @@ NO_MESSAGES = "no_messages"  # text of the last-message sensor before the first 
 CURVE_LEARNING = "learning"
 CURVE_DETERMINED = "determined"
 CURVE_UNDETERMINABLE = "undeterminable"
+# Why a curve is undeterminable (attribute `undeterminable_reasons`):
+CURVE_WHY_SCATTER = "scatter"  # the readings scatter more around the curve than a controller does
+CURVE_WHY_BENT = "bent"  # mild and cold half differ in slope: cut off at a flow limit, or no straight curve
+CURVE_WHY_FLAT = "flat"  # the set point hardly follows the weather
+CURVE_WHY_ROOM = "room_influence"  # the room sensor's part cannot be told from the weather's
+CURVE_WHY_MIN_FLOW = "min_flow"  # mostly at the minimum flow temperature
 CIRCUIT_MIXED = "mixed"
 CIRCUIT_UNMIXED = "unmixed"
 CIRCUIT_UNKNOWN = "unknown"
@@ -1310,6 +1316,7 @@ class CurveHealth:
         self.history_checked: bool = stored.get("history_checked", False)
         self._last: Optional[float] = None
         self._fit_cache: Optional[tuple] = None
+        self._why: tuple[str, ...] = ()
         # Last influence the readings could separate: used while the room sits too still to tell.
         self._influence_known: Optional[float] = stored.get("influence")
         self._influence_config: Optional[float] = None
@@ -1594,6 +1601,7 @@ class CurveHealth:
         )
         points = [(w, x, y) for x, w, y in points]
         result: tuple = (CURVE_LEARNING, None, None, None, None)
+        self._why = ()
         learned = sum(values[0] for values in self._bins.values())
         if (
             learned >= CURVE_MIN_SECONDS
@@ -1605,25 +1613,41 @@ class CurveHealth:
             scatter = math.sqrt(sum(w * (y - offset - slope * x) ** 2 for w, x, y in points) / total)
             middle = len(points) // 2
             lower, upper = _line(points[: middle + 1])[0], _line(points[middle:])[0]
-            if (
-                blocked
-                or scatter > CURVE_MAX_SCATTER_K
-                or abs(lower - upper) > CURVE_MAX_HALF_SLOPE_DIFF
-                or slope < CURVE_MIN_SLOPE
-                or self._sample_scatter(slope, offset, k) > CURVE_MAX_SAMPLE_SCATTER_K
-            ):
+            reasons = [
+                reason
+                for reason, failed in (
+                    (CURVE_WHY_ROOM, blocked),
+                    (CURVE_WHY_BENT, abs(lower - upper) > CURVE_MAX_HALF_SLOPE_DIFF),
+                    (CURVE_WHY_FLAT, slope < CURVE_MIN_SLOPE),
+                    (
+                        CURVE_WHY_SCATTER,
+                        scatter > CURVE_MAX_SCATTER_K
+                        or self._sample_scatter(slope, offset, k) > CURVE_MAX_SAMPLE_SCATTER_K,
+                    ),
+                )
+                if failed
+            ]
+            if reasons:
                 result = (CURVE_UNDETERMINABLE, None, None, None, None)
+                self._why = tuple(reasons)
             else:
                 result = (CURVE_DETERMINED, slope, offset, self._sample_scatter(slope, offset, k), influence)
         elif self._floor is not None and self._floor[4] >= max(CURVE_MIN_SECONDS, learned):
             # Mostly at the minimum flow temperature, and too little beside it for a curve.
             result = (CURVE_UNDETERMINABLE, None, None, None, None)
+            self._why = (CURVE_WHY_MIN_FLOW,)
         self._fit_cache = result
         return result
 
     @property
     def curve_status(self) -> str:
         return self._fit()[0]
+
+    @property
+    def undeterminable_reasons(self) -> tuple[str, ...]:
+        """Why the status is undeterminable (empty otherwise), see CURVE_WHY_*."""
+        self._fit()
+        return self._why
 
     @property
     def slope(self) -> Optional[float]:
