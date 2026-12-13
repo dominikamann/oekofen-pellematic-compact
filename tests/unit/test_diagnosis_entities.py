@@ -227,6 +227,7 @@ async def test_heating_curve_sensors(hass, enable_custom_integrations):
     assert circuit_type.attributes["options"] == ["mixed", "unmixed"]
     assert "configured_slope" not in slope.attributes  # this firmware does not report it
     assert "room_influence" not in slope.attributes  # and nothing is known about the room yet
+    assert "undeterminable_reasons" not in slope.attributes  # only when there is no curve to read
     assert hass.states.get("sensor.pellematic_hk1_flow_surplus").state == "unknown"
 
     # With a determined curve the figures appear.
@@ -241,6 +242,18 @@ async def test_heating_curve_sensors(hass, enable_custom_integrations):
     assert slope.attributes["offset"] == pytest.approx(10.0, abs=0.1)
     assert slope.attributes["base_point"] == pytest.approx(35.0, abs=0.1)
     assert slope.attributes["flow_at_0"] is not None
+    assert "undeterminable_reasons" not in slope.attributes
+
+    # A circuit whose readings fit no curve says why.
+    from tests.unit.test_diagnosis_curve import _noisy_circuit
+
+    _noisy_circuit(monitor.diagnosis.curve("hk2"), 6, 0.3)
+    await _poll(hass, load_fixture("api_response_ext_zx.json"))
+    noisy = hass.states.get("sensor.pellematic_hk2_heating_curve_slope")
+    assert noisy.attributes["status"] == "undeterminable"
+    assert noisy.attributes["undeterminable_reasons"] == ["scatter"]
+    monitor.diagnosis.curves.pop("hk2")
+    monitor.diagnosis.curve("hk2")
 
     # A circuit with a room sensor also shows what the room does to the set point.
     from tests.unit.test_diagnosis_curve import _feed_with_room
