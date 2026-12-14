@@ -76,8 +76,10 @@ The dashboard is a snapshot: after adding a component (and running the
 - A current Home Assistant release (the view uses the sections layout and tile features)
 
 The heating curve, circuit type and flow surplus are marked *experimental*. They appear once the
-diagnostics module has seen enough heating hours; until then the curve card shows "lernt …"
-("learning …", "apprend …").
+diagnostics module has seen enough heating hours; until then the curve card shows "lernt" with
+the progress in percent. If the set points fit no single curve once learning has ended, the card
+says "nicht bestimmbar" ("undeterminable", "indéterminable") and why, for example "geknickt"
+(bent) or "streut" (scattered); see `undeterminable_reasons` in [diagnostics](diagnostics.md).
 
 ## Install
 

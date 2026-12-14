@@ -398,10 +398,17 @@ sections:
           if (!isNaN(out) && !isNaN(vl)) svg += `<circle cx="${X(out)}" cy="${Y(vl)}" r="6" fill="none" stroke="#26C6DA" stroke-width="2.5"/>`;
           info = `Slope <b>${fmt(slope,1)}</b> · Level <b>${fmt(off,0)} K</b> · ${fmt(a.flow_at_0,0)}° at 0° · ${fmt(a.flow_at_minus_10,0)}° at −10°`;
         }
+        // Learning shows its progress; undeterminable (learning done, but the set points fit no one curve) says why.
+        const why = {bent: 'bent', scatter: 'scattered', flat: 'hardly follows the weather', room_influence: 'room influence not separable', min_flow: 'mostly at minimum flow'};
+        const reasons = (Array.isArray(a.undeterminable_reasons) ? a.undeterminable_reasons : []).map((r) => why[r] || r).join(' · ');
+        const undet = a.status === 'undeterminable';
+        const bcol = undet ? '#FFA726' : '#42A5F5';
+        const badge = a.status === 'determined' ? `${fmt(a.heating_hours,0)} h of data` : undet ? 'undeterminable' : `learning ${typeof a.learning_progress === 'number' ? fmt(Math.floor(a.learning_progress),0) + ' %' : '…'}`;
+        if (undet) info = `No curve recognisable${reasons ? ` (${reasons})` : ''}`;
         const legend = (c, t, ring) => `<span style="display:inline-flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:50%;${ring ? `border:2px solid ${c}` : `background:${c}`}"></span>${t}</span>`;
         return `<div style="text-align:left">
           <div style="display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600"><ha-icon icon="mdi:chart-bell-curve" style="--mdc-icon-size:18px;color:#FF7043"></ha-icon>Heating curve (determined)
-            <span style="margin-left:auto;font-size:11px;padding:2px 8px;border-radius:10px;background:${mix('#42A5F5',15)};color:#42A5F5">${a.status === 'determined' ? `${fmt(a.heating_hours,0)} h of data` : 'learning …'}</span></div>
+            <span style="margin-left:auto;font-size:11px;padding:2px 8px;border-radius:10px;background:${mix(bcol,15)};color:${bcol}">${badge}</span></div>
           <div style="font-size:12px;color:var(--secondary-text-color);margin:2px 0 6px">${info}</div>
           <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">${svg}</svg>
           <div style="display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--secondary-text-color);margin-top:4px">

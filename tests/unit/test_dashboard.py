@@ -761,3 +761,42 @@ def test_charts_keep_the_classic_layout(fixture):
     charts = [card for card in _cards(view) if card["type"] == "custom:apexcharts-card"]
     assert charts
     assert all(card.get("layout") == "classic" for card in charts)
+
+
+@needs_node
+def test_the_curve_card_tells_learning_from_undeterminable():
+    """Discussion #264: learning had ended (100 %) but the card still said "learning"."""
+    view = dashboard.generate(_entities(REFERENCE_FIXTURE))
+    card = _card(view, "Heizkurve (ermittelt)")
+    curve = "sensor.pellematic_hk1_heating_curve_slope"
+
+    def state(**attributes):
+        return {curve: {"state": "unknown", "attributes": attributes}}
+
+    learning, almost, undeterminable, reasonless, min_flow = _render([
+        {"body": card, "states": state(status="learning", learning_progress=40)},
+        {"body": card, "states": state(status="learning", learning_progress=99.9)},
+        {"body": card, "states": state(status="undeterminable", learning_progress=100,
+                                       undeterminable_reasons=["bent", "scatter"])},
+        {"body": card, "states": state(status="undeterminable", learning_progress=100)},
+        {"body": card, "states": state(status="undeterminable", undeterminable_reasons=["min_flow"])},
+    ])
+    assert "lernt 40 %" in learning and "nicht bestimmbar" not in learning
+    assert "lernt 99 %" in almost  # still learning never reads as 100 %
+    assert "nicht bestimmbar" in undeterminable and "lernt" not in undeterminable
+    assert "Keine Kurve erkennbar (geknickt · streut)" in undeterminable
+    assert "Keine Kurve erkennbar" in reasonless and "()" not in reasonless
+    assert "(meist auf Mindestvorlauf)" in min_flow and "min_flow" not in min_flow
+
+    english = _card(dashboard.generate(_entities(REFERENCE_FIXTURE), "en"), "Heating curve (determined)")
+    shown = _render([{"body": english, "states": state(status="undeterminable", undeterminable_reasons=["bent"])}])[0]
+    assert "undeterminable" in shown and "No curve recognisable (bent)" in shown
+
+
+def test_every_reason_a_curve_can_be_undeterminable_has_a_label():
+    from custom_components.oekofen_pellematic_compact import diagnosis
+
+    reasons = {value for name, value in vars(diagnosis).items() if name.startswith("CURVE_WHY_")}
+    template = (ROOT / "custom_components" / "oekofen_pellematic_compact" / "dashboard" / "view.yaml").read_text(encoding="utf-8")
+    line = next(line for line in template.splitlines() if "const why = {" in line)
+    assert reasons and all(f"{reason}: '" in line for reason in reasons), reasons
