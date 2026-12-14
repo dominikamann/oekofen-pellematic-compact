@@ -767,7 +767,7 @@ def test_charts_keep_the_classic_layout(fixture):
 def test_the_curve_card_tells_learning_from_undeterminable():
     """Discussion #264: learning had ended (100 %) but the card still said "learning"."""
     view = dashboard.generate(_entities(REFERENCE_FIXTURE))
-    card = _card(view, "Heizkurve (ermittelt)")
+    card = _card(view, "Heizkurve aus Messwerten")
     curve = "sensor.pellematic_hk1_heating_curve_slope"
 
     def state(**attributes):
@@ -788,7 +788,7 @@ def test_the_curve_card_tells_learning_from_undeterminable():
     assert "Keine Kurve erkennbar" in reasonless and "()" not in reasonless
     assert "(meist auf Mindestvorlauf)" in min_flow and "min_flow" not in min_flow
 
-    english = _card(dashboard.generate(_entities(REFERENCE_FIXTURE), "en"), "Heating curve (determined)")
+    english = _card(dashboard.generate(_entities(REFERENCE_FIXTURE), "en"), "Heating curve from readings")
     shown = _render([{"body": english, "states": state(status="undeterminable", undeterminable_reasons=["bent"])}])[0]
     assert "undeterminable" in shown and "No curve recognisable (bent)" in shown
 

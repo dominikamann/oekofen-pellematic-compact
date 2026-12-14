@@ -407,7 +407,7 @@ sections:
         if (undet) info = `No curve recognisable${reasons ? ` (${reasons})` : ''}`;
         const legend = (c, t, ring) => `<span style="display:inline-flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:50%;${ring ? `border:2px solid ${c}` : `background:${c}`}"></span>${t}</span>`;
         return `<div style="text-align:left">
-          <div style="display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600"><ha-icon icon="mdi:chart-bell-curve" style="--mdc-icon-size:18px;color:#FF7043"></ha-icon>Heating curve (determined)
+          <div style="display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600"><ha-icon icon="mdi:chart-bell-curve" style="--mdc-icon-size:18px;color:#FF7043"></ha-icon>Heating curve from readings
             <span style="margin-left:auto;font-size:11px;padding:2px 8px;border-radius:10px;background:${mix(bcol,15)};color:${bcol}">${badge}</span></div>
           <div style="font-size:12px;color:var(--secondary-text-color);margin:2px 0 6px">${info}</div>
           <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">${svg}</svg>
