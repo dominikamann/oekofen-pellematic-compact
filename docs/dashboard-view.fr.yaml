@@ -932,6 +932,7 @@ sections:
         legend_value: true
       type: area
       opacity: 0.15
+      curve: stepline
       yaxis_id: m
     - entity: sensor.pellematic_pe1_l_temp_act
       name: Chaudière

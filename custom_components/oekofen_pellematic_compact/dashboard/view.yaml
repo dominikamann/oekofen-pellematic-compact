@@ -1116,6 +1116,8 @@ sections:
         legend_value: true
       type: area
       opacity: 0.15
+      # the modulation jumps in steps; smoothing would draw waves below 0 % (#273)
+      curve: stepline
       yaxis_id: m
     - entity: sensor.pellematic_pe1_l_temp_act
       x_each: pe

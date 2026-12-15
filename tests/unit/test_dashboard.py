@@ -763,6 +763,16 @@ def test_charts_keep_the_classic_layout(fixture):
     assert all(card.get("layout") == "classic" for card in charts)
 
 
+@pytest.mark.parametrize("fixture", FIXTURES)
+def test_the_modulation_area_is_drawn_in_steps(fixture):
+    """Issue #273: the chart's smooth curve drew the modulation, which changes in steps, as waves
+    that dipped below 0 %."""
+    view = dashboard.generate(_entities(fixture))
+    series = [s for card in _cards(view) if card["type"] == "custom:apexcharts-card"
+              for s in card["series"] if s.get("type") == "area"]
+    assert all(s.get("curve") == "stepline" for s in series), series
+
+
 @needs_node
 def test_the_curve_card_tells_learning_from_undeterminable():
     """Discussion #264: learning had ended (100 %) but the card still said "learning"."""
