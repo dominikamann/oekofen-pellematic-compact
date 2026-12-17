@@ -7,8 +7,16 @@
         "data": {
           "host": "URL de l'API JSON (mot de passe inclus)",
           "name": "Nom de l'intégration",
+          "scan_interval": "Fréquence de rafraîchissement (secondes)",
           "charset": "Jeu de caractères (iso-8859-1 ou utf-8)",
           "old_firmware": "Mode ancien firmware (environ v3.10)"
+        },
+        "data_description": {
+          "host": "Sur l’écran tactile de la chaudière : Réglages généraux → Réglages réseau, activez l’interface JSON et saisissez l’URL affichée, qui se termine par /all.",
+          "name": "Nom de l’appareil dans Home Assistant. Les identifiants des entités commencent par ce nom, un nom court comme pellematic convient le mieux.",
+          "scan_interval": "Fréquence d’interrogation de la chaudière, en secondes. 30 est une bonne valeur ; la chaudière répond au plus toutes les 2,5 secondes.",
+          "charset": "Détecté automatiquement. À modifier seulement si les caractères accentués sont illisibles (ü affiché comme Ã¼).",
+          "old_firmware": "Détecté automatiquement. À activer seulement si la configuration échoue ou si des valeurs manquent avec un firmware sans données étendues (autour de v3.10) : la chaudière est alors interrogée avec ?? au lieu de ?. À désactiver si la connexion échoue ensuite."
         }
       },
       "reconfigure": {
@@ -20,6 +28,13 @@
           "charset": "Jeu de caractères (iso-8859-1 ou utf-8)",
           "old_firmware": "Mode ancien firmware (environ v3.10)",
           "notifications": "Afficher les diagnostics comme notifications Home Assistant"
+        },
+        "data_description": {
+          "host": "Sur l’écran tactile de la chaudière : Réglages généraux → Réglages réseau, activez l’interface JSON et saisissez l’URL affichée, qui se termine par /all.",
+          "scan_interval": "Fréquence d’interrogation de la chaudière, en secondes. 30 est une bonne valeur ; la chaudière répond au plus toutes les 2,5 secondes.",
+          "charset": "Détecté automatiquement. À modifier seulement si les caractères accentués sont illisibles (ü affiché comme Ã¼).",
+          "old_firmware": "Détecté automatiquement. À activer seulement si la configuration échoue ou si des valeurs manquent avec un firmware sans données étendues (autour de v3.10) : la chaudière est alors interrogée avec ?? au lieu de ?. À désactiver si la connexion échoue ensuite.",
+          "notifications": "Chaque nouveau diagnostic apparaît aussi comme notification dans Home Assistant."
         }
       }
     },
@@ -27,11 +42,14 @@
       "already_configured": "Appareil déjà configuré",
       "cannot_connect": "Échec de connexion à l'API. Vérifiez l'URL et le mot de passe. Si l'URL est correcte, l'API Ökofen peut limiter les requêtes - veuillez patienter un moment et réessayer.",
       "usage_page": "La chaudière a renvoyé la page d'aide de son interface JSON au lieu des données. Cela signifie presque toujours que l'URL ou le mot de passe JSON est incorrect. L'URL doit avoir la forme http://IP:PORT/MOT_DE_PASSE/all - avec /all à la fin et le mot de passe JSON affiché par le Touch là où vous avez activé l'interface JSON.",
-      "invalid_charset": "Encodage de caractères invalide. Utilisez un codec Python valide (ex: iso-8859-1, utf-8, windows-1252)"
+      "invalid_charset": "Encodage de caractères invalide. Utilisez un codec Python valide (ex: iso-8859-1, utf-8, windows-1252)",
+      "invalid_host_ip": "Ce n’est pas l’URL JSON de la chaudière. Elle doit avoir la forme http://IP:PORT/MOTDEPASSE/all, avec les valeurs que le Touch affiche là où vous avez activé l’interface JSON."
     },
     "abort": {
       "already_configured": "Appareil déjà configuré",
-      "reconfiguration_successful": "Configuration mise à jour avec succès. L'intégration se recharge - les entités seront disponibles dans 1-2 minutes."
+      "reconfiguration_successful": "Configuration mise à jour avec succès. L'intégration se recharge - les entités seront disponibles dans 1-2 minutes.",
+      "missing_entry_id": "Aucune intégration à reconfigurer n’a été indiquée.",
+      "entry_not_found": "L’intégration à reconfigurer n’existe plus."
     }
   },
   "entity": {
@@ -55,6 +73,9 @@
       },
       "message_count": {
         "name": "Messages au total"
+      },
+      "outside_range_48h": {
+        "name": "Amplitude température extérieure 48 h"
       },
       "flue_gas_index": {
         "name": "Pellematic {number} indice extracteur de fumées"

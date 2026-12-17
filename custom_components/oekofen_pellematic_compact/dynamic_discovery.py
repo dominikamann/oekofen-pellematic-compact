@@ -33,6 +33,7 @@ COMPONENT_NAMES = {
     "weather": "Weather",
     "forecast": "Forecast",
     "power": "Smart PV",
+    "pwrbox": "Power2Heat",  # heating rod run on PV surplus, "data f greenbox" (Touch V5.05a)
     "stirling": "Stirling",
     "wireless": "Wireless Sensor",
     "thirdparty": "Third Party Sensor",
@@ -92,6 +93,7 @@ IGNORE_KEYS = {
     "weather_info",
     "forecast_info",
     "power_info",
+    "pwrbox_info",
     "stirling_info",
     "wireless_info",
     "thirdparty_info",
@@ -509,6 +511,31 @@ def get_component_display_name(component: str, index: int = 0, language: str = "
     return display_name
 
 
+# The heat pump's circulation pump reports its speed as a fraction, 0.376 for
+# 37.6 %, with factor 1 and no unit. In all three responses that have it running,
+# the buffer pump - the same pump on a GreenFOX - says the same in percent (0.376
+# and 37 %, 0.432 and 43 %, 0.475 and 47 %), and the daily log has both as the
+# same "WP1 Pumpe[%]" and "PU1 Pumpe[%]" minute by minute (discussion #215).
+FRACTION_PERCENT_KEYS = frozenset({"l_uwp"})
+
+
+def is_fraction_percent(component: str, key: str, data: Any) -> bool:
+    """True for a heat pump value sent as a fraction that is a percentage.
+
+    Only with the firmware's metadata (factor 1, no unit): a bare value - which
+    discovery wraps as {"val": ...} but the sensor reads as it is - is left alone
+    in both places, as nothing shows its scale there.
+    """
+    return (
+        isinstance(data, dict)
+        and str(component).lower().startswith("wp")
+        and str(key).replace("#2", "").lower() in FRACTION_PERCENT_KEYS
+        and not data.get("unit")
+        and "factor" in data
+        and data["factor"] == 1
+    )
+
+
 def create_sensor_definition(
     component: str,
     key: str,
@@ -529,6 +556,9 @@ def create_sensor_definition(
     Returns:
         Dictionary with sensor configuration
     """
+    if is_fraction_percent(component, key, data):
+        data = {**data, "unit": "%", "factor": 100}
+
     # Get base name from API or use key as fallback
     base_name = data.get("text", key)
     

@@ -27,12 +27,25 @@ with only the components you have, your entity IDs, and in German, English or Fr
 | Section | Content |
 |---|---|
 | **Status** | Burner on or off (animated flame while it burns, with modulation), the boiler's own status text, tiles for boiler, buffer, flow, hot water and outside temperature, and one chip per diagnostics finding |
-| **System** | Boiler (combustion chamber, flue-gas fan, low pressure, average runtime), heat pump, buffer as a tank with top and middle temperature, heating circuit with status and learned curve, hot water, solar. A spinning icon shows a running pump |
+| **System** | Boiler (combustion chamber, flue-gas fan, low pressure, average runtime), heat pump, buffer as a tank with top and middle temperature, heating circuit with status and learned curve, hot water, solar. A spinning icon shows a running pump; heating circuit and hot water also say when their pump is off |
 | **Pellets** | Fill level of the store with the warning threshold, an estimate of the days until that threshold, consumption today and yesterday and the hopper. Next to it the **ash box** (v4.7 or newer): the ash the boiler counts, how fast it grows, when the box was last emptied and an estimate of the days until it is due. The capacity defaults to 7 kg: pass `ash_box_kg` when generating, or change `const max` in the card |
 | **Heating circuit analysis** | The heating curve as the diagnostics module determined it from your data (solid where it saw real outdoor temperatures, dashed where it extrapolates), the current set point and the actual flow on it, a flow check that puts set point, actual flow and buffer on one scale and adds the reserve of the source, the average surplus, the circuit type, the state of the circuit as the controller reports it and one sentence on what the picture means, and a 48 h chart of the three |
 | **Diagnostics** | Overall status, every finding with its advice, the last six boiler messages, and the key figures: flue-gas index, ignition time against normal, starts per day, hours since maintenance, burner hours, messages, and from the boiler's own log of the day before (v4.7 or newer): pellet suctions with their time, minutes of the igniter. These two tiles only show once the first log has arrived |
-| **History** | Temperatures over 48 h with the modulation as an area, and pellet consumption per day over three weeks next to the average outside temperature |
+| **History** | Temperatures over 48 h with the modulation as an area, and pellet consumption per day over three weeks next to the average outside temperature. In the 48 h chart the lower part of the °C axis is finer: it spans the outside temperature of the 48 h in three steps (for example −2, 2, 6, 10 °C in winter), above it each step is 10 K. Labels, tooltip and legend show the real values. In summer, when the outside temperature comes close to the flow, and right after installation every step is 10 K |
 | **Controls** | Operating modes, room and hot-water temperatures, one-time hot-water charge, eco mode, and the "maintenance done" button (with a confirmation). Collapsed at first, optionally behind a PIN |
+
+### Pellet store and ash box: where the values come from
+
+The dashboard shows what the boiler reports. Only the ash box capacity and the pellet price are options of the dashboard; nothing else in the pellets section is set in Home Assistant:
+
+| Value | Comes from | To change it |
+|---|---|---|
+| Store capacity (`L_storage_max`), current fill level (`L_storage_fill`), warning threshold (`L_storage_min`) | The boiler: the integration reads them only, its JSON interface offers no way to set them | On the boiler itself, on the Touch or in the Ökofen app, where your firmware offers the pellet store settings |
+| Ash in the ash box (`sensor.<name>_pe1_ash_fill`) | The boiler's own ash count, from its daily log | Press *Asche rücksetzen* on the Touch or in the app after emptying the box. The value updates with the next daily log |
+| Ash box capacity | The dashboard itself | Pass `ash_box_kg` when generating the dashboard (default 7 kg), or change `const max` in the ash box card |
+| Pellet price | The dashboard itself | Pass `pellet_price` when generating the dashboard |
+
+A fill level of 0 kg or a capacity that does not match your store may mean that the store settings on the boiler were never filled in or are out of date.
 
 ## What adapts to your installation
 
@@ -53,15 +66,20 @@ The dashboard is a snapshot: after adding a component (and running the
 ## Requirements
 
 - This integration, **v4.8 or newer**
-- Two frontend cards from HACS:
+- Two frontend cards from the Marketplace:
   - [button-card](https://github.com/custom-cards/button-card)
-  - [apexcharts-card](https://github.com/RomRider/apexcharts-card) (archived by its author in
-    December 2026; the released version keeps working)
+  - [apexcharts-card](https://github.com/RomRider/apexcharts-card), **version 2.5 or newer**: the
+    48 h temperature chart reads the integration's values in its own code, which older versions
+    cannot (they show a configuration error for that chart). Version 3 works too: the charts keep
+    the classic look (`layout: classic`). A dashboard generated before v4.8.7b5 shows the modulation
+    of the 48 h chart faded out in version 3: generate it again, or add `layout: classic` to its charts
 - A current Home Assistant release (the view uses the sections layout and tile features)
 
 The heating curve, circuit type and flow surplus are marked *experimental*. They appear once the
-diagnostics module has seen enough heating hours; until then the curve card shows "lernt …"
-("learning …", "apprend …").
+diagnostics module has seen enough heating hours; until then the curve card shows "lernt" with
+the progress in percent. If the set points fit no single curve once learning has ended, the card
+says "nicht bestimmbar" ("undeterminable", "indéterminable") and why, for example "geknickt"
+(bent) or "streut" (scattered); see `undeterminable_reasons` in [diagnostics](diagnostics.md).
 
 ## Install
 
@@ -69,8 +87,8 @@ It takes about five minutes.
 
 ### 1. Install the two cards
 
-In HACS search for **button-card** and **apexcharts-card**, download both and reload the browser
-(Ctrl+F5 or ⌘⇧R). Without them the dashboard shows "Custom element doesn't exist".
+In the Marketplace (Settings → Marketplace) search for **button-card** and **apexcharts-card**, download both (or update
+apexcharts-card to 2.5 or newer) and reload the browser (Ctrl+F5 or ⌘⇧R). Without them the dashboard shows "Custom element doesn't exist".
 
 ### 2. Generate the view
 
@@ -168,11 +186,13 @@ Changes you made by hand are not carried over, so keep them in a separate view o
 | What you see | Reason and remedy |
 |---|---|
 | "Custom element doesn't exist: button-card" (or apexcharts-card) | The card is not installed or the browser still has the old page: step 1, then reload |
+| The 48 h temperature chart shows a configuration error | apexcharts-card is older than 2.5: update it in the Marketplace, then reload the browser |
 | The action answers "no values of a boiler, heat pump or heating circuit found" | The entities have no values yet, right after installing or restarting. Wait a minute and try again |
 | "config_entry_id is needed" | You have more than one Ökofen installation: choose which one in the field **Installation** |
 | A card or row you expected is missing | The entity behind it is disabled, or your firmware does not report the value. Enable the entity and generate again |
 | The controls stay hidden after expanding, with no PIN tile either | The view names a lock or switch that no longer exists under that ID (renamed, disabled, or the PIN was removed). Generate the dashboard again and replace the view |
 | The action answers "The lock for the controls … is disabled" | Enable that entity under **Settings → Devices & services → Entities**, wait half a minute, and call the action again. Or call it without a PIN |
+| With apexcharts-card 3 the modulation in the 48 h chart is barely visible and the legend under the charts is gone | The view was generated before v4.8.7b5: generate it again, or add `layout: classic` to its charts |
 | A chart stays empty | apexcharts-card reads the recorder: new entities need some hours of history |
 | Texts of the boiler are in another language than the dashboard | Status texts come from the Touch in its own language, findings of the diagnostics module in the language of Home Assistant |
 

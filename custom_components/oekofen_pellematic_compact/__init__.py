@@ -3,6 +3,7 @@ import asyncio
 import logging
 import re
 import time
+from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Optional, Callable, Any, Dict, Set
 from collections.abc import Awaitable
@@ -20,11 +21,12 @@ from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_NAME, CONF_HOST, CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.core import callback
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 from .migration import async_migrate_entity_ids, async_check_and_warn_entity_changes, entity_warning_notification_id, ENTITY_WARNING_SHOWN_KEY, MIGRATION_NOTIFICATION_SHOWN_KEY
 from .const import (
+    mask_urls,
     CONF_CHARSET,
     DEFAULT_CHARSET,
     CONF_API_SUFFIX,
@@ -84,9 +86,18 @@ CONFIG_SCHEMA = vol.Schema(
 PLATFORMS = ["sensor", "binary_sensor", "select", "number", "climate", "button", "switch", "lock"]
 
 
+@dataclass
+class PellematicData:
+    """What one installation keeps while it is loaded (ConfigEntry.runtime_data)."""
+
+    hub: "PellematicHub"
+    diagnosis: Any = None  # DiagnosisMonitor, once started
+    dashboard: dict = field(default_factory=lambda: {"lock": None})  # shared by switch and lock
+
+
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
-    """Set up the Ökofen Pellematic component."""
-    hass.data[DOMAIN] = {}
+    """Set up the Ökofen Pellematic component: the actions exist once, for every installation."""
+    await async_setup_services(hass)
     return True
 
 
@@ -139,7 +150,7 @@ def _probe_api_url(url: str, timeout: int = 10) -> Optional[tuple[Dict[str, Any]
         response = urllib.request.urlopen(req, timeout=timeout)
         raw_data = response.read()
     except Exception as e:
-        _LOGGER.debug("API probe failed for suffix on %s: %s", url[-2:], e)
+        _LOGGER.debug("API probe failed for suffix on %s: %s", url[-2:], mask_urls(e))
         return None
     finally:
         if response is not None:
@@ -154,7 +165,7 @@ def _probe_api_url(url: str, timeout: int = 10) -> Optional[tuple[Dict[str, Any]
         str_response = str_response.replace("L_statetext:", 'L_statetext":')
         data = json.loads(str_response, strict=False)
     except Exception as e:
-        _LOGGER.debug("API probe parse failed: %s", e)
+        _LOGGER.debug("API probe parse failed: %s", mask_urls(e))
         return None
 
     if not isinstance(data, dict) or not data:
@@ -528,12 +539,25 @@ def discover_components_from_api(data: Dict[str, Any]) -> Dict[str, Any]:
     
     return discovered
 
+def _heater_address(host: str) -> str:
+    """IP and port of the JSON URL, without the password in its path."""
+    try:
+        parsed = urllib.parse.urlparse(host)
+        return parsed.netloc or "the configured URL"
+    except ValueError:
+        return "the configured URL"
+
+
+_mask_urls = mask_urls  # kept for the tests
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up a Ökofen Pellematic Component."""
     host = entry.data[CONF_HOST].rstrip('?')  # Remove any existing suffix
     name = entry.data[CONF_NAME]
     scan_interval = entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
     
+    asked_heater = False  # the detection below asks the heater itself
     # CRITICAL: Auto-detect and save charset/api_suffix/old_firmware if missing
     # This is a fallback for installations that were migrated before auto-detection was added
     if CONF_CHARSET not in entry.data or CONF_API_SUFFIX not in entry.data or CONF_OLD_FIRMWARE not in entry.data:
@@ -541,6 +565,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "Setup %s: CONF_CHARSET, CONF_API_SUFFIX, or CONF_OLD_FIRMWARE missing! Attempting auto-detection...",
             name
         )
+        asked_heater = True
         try:
             detected_charset, detected_suffix, detected_old_firmware = await hass.async_add_executor_job(
                 _detect_api_config, host
@@ -572,23 +597,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     _LOGGER.debug("Setup Pellematic Hub %s, %s (charset: %s, API suffix: %s)", 
                   DOMAIN, name, charset, api_suffix)
-    _LOGGER.info("Setting up Ökofen Pellematic integration '%s' at %s", name, host)
+    _LOGGER.info("Setting up Ökofen Pellematic integration '%s' at %s", name, _heater_address(host))
 
     hub = PellematicHub(hass, name, host, scan_interval, charset, api_suffix)
+    if asked_heater:
+        # the detection has just asked the heater: give the first fetch its 2.5 s
+        hub.note_request()
 
-    # Pre-fetch API data before setting up platforms
-    # This ensures all platforms have data available immediately
-    try:
-        _LOGGER.debug("Pre-fetching API data for %s", name)
-        await hub.fetch_pellematic_data()
-        _LOGGER.info("Successfully pre-fetched API data for '%s' - %d top-level keys found", 
-                    name, len(hub.data) if hub.data else 0)
-    except Exception as e:
-        _LOGGER.error("Failed to pre-fetch API data for %s: %s", name, e)
-        # Continue anyway - platforms will retry later
+    # The heater must answer before anything starts: otherwise Home Assistant
+    # keeps the entry in "retrying setup", shows why and tries again by itself.
+    _LOGGER.debug("Pre-fetching API data for %s", name)
+    if not await hub.fetch_pellematic_data() or not hub.data:
+        reason = _mask_urls(str(hub.last_error or "empty answer"))
+        raise ConfigEntryNotReady(f"The heater at {_heater_address(host)} did not answer: {reason}")
+    _LOGGER.info("Successfully pre-fetched API data for '%s' - %d top-level keys found", name, len(hub.data))
 
     # Register the hub.
-    hass.data[DOMAIN][name] = {"hub": hub}
+    entry.runtime_data = PellematicData(hub=hub)
 
     from .diagnosis import DiagnosisMonitor
 
@@ -597,7 +622,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         notify=entry.data.get(CONF_NOTIFICATIONS, DEFAULT_NOTIFICATIONS),
     )
     await diagnosis.async_start()
-    hass.data[DOMAIN][name]["diagnosis"] = diagnosis
+    entry.runtime_data.diagnosis = diagnosis
 
     # Run one-time entity ID migration and entity ID warning check.
     # Flags are persisted in entry.data so each check runs at most once.
@@ -678,9 +703,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except Exception as e:
         _LOGGER.debug("Repairs sync failed (non-critical): %s", e)
 
-    # Register services
-    await async_setup_services(hass)
-
     _LOGGER.info("Ökofen Pellematic '%s': Starting platform setup (%s)", name, ", ".join(PLATFORMS))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     diagnosis.async_load_history()  # needs the registered entities
@@ -694,16 +716,26 @@ async def async_setup_services(hass: HomeAssistant) -> None:
     async def handle_rediscover_components(call) -> None:
         """Handle the rediscover_components service call."""
         config_entry_id = call.data.get("config_entry_id")
-        
+
         if config_entry_id:
-            # Re-discover for specific entry
             entry = hass.config_entries.async_get_entry(config_entry_id)
-            if entry and entry.domain == DOMAIN:
-                await rediscover_and_update_entry(hass, entry)
+            if entry is None or entry.domain != DOMAIN:
+                raise ServiceValidationError(f"'{config_entry_id}' is no Ökofen config entry")
+            if entry.state is not ConfigEntryState.LOADED:
+                raise ServiceValidationError(
+                    f"The installation '{entry.title or entry.data.get(CONF_NAME)}' is not loaded; "
+                    "wait until it has started, or reload it"
+                )
+            entries = [entry]
         else:
-            # Re-discover for all entries
-            for entry in hass.config_entries.async_entries(DOMAIN):
-                await rediscover_and_update_entry(hass, entry)
+            entries = [
+                entry for entry in hass.config_entries.async_entries(DOMAIN)
+                if entry.state is ConfigEntryState.LOADED
+            ]
+            if not entries:
+                raise ServiceValidationError("There is no loaded Ökofen installation")
+        for entry in entries:
+            await rediscover_and_update_entry(hass, entry)
     
     # Register service only once
     if not hass.services.has_service(DOMAIN, "rediscover_components"):
@@ -866,10 +898,11 @@ async def rediscover_and_update_entry(hass: HomeAssistant, entry: ConfigEntry) -
     """Re-discover components and update config entry."""
     try:
         hub_name = entry.data[CONF_NAME]
-        hub = hass.data[DOMAIN][hub_name]["hub"]
+        hub = entry.runtime_data.hub
         
-        # Fetch latest data
-        await hub.fetch_pellematic_data()
+        # Fetch latest data; without an answer the old one would be "re-discovered"
+        if not await hub.fetch_pellematic_data():
+            raise HomeAssistantError(f"The heater of '{hub_name}' did not answer; try again in a moment")
         
         # Discover components
         discovered = hub.get_discovered_components()
@@ -886,15 +919,22 @@ async def rediscover_and_update_entry(hass: HomeAssistant, entry: ConfigEntry) -
             await hass.config_entries.async_reload(entry.entry_id)
         else:
             _LOGGER.warning("No components discovered for %s", hub_name)
+    except HomeAssistantError:
+        raise
     except Exception as e:
-        _LOGGER.error("Failed to re-discover components: %s", e)
+        _LOGGER.error("Failed to re-discover components: %s", mask_urls(e))
+        raise HomeAssistantError(f"Re-discovering the components failed: {mask_urls(e)}") from e
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """The installation is removed for good: drop what was stored for its dashboard."""
+    """The installation is removed for good: drop what was stored for its dashboard and diagnosis."""
+    from homeassistant.helpers.storage import Store
+
+    from .diagnosis import STORAGE_VERSION
     from .lock import async_remove_store
 
     await async_remove_store(hass, entry.entry_id)
+    await Store(hass, STORAGE_VERSION, f"{DOMAIN}.diagnosis.{entry.entry_id}").async_remove()
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -914,10 +954,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER.error("Failed to unload some platforms for '%s'", name)
         return False
 
-    diagnosis = hass.data[DOMAIN][entry.data["name"]].get("diagnosis")
+    diagnosis = entry.runtime_data.diagnosis
     if diagnosis is not None:
         await diagnosis.async_stop()
-    hass.data[DOMAIN].pop(entry.data["name"])
     _LOGGER.info("Successfully unloaded Ökofen Pellematic integration '%s'", name)
     return True
 
@@ -945,6 +984,7 @@ class PellematicHub:
         self._unsub_interval_method = None
         self._sensors = []
         self.data = {}
+        self.last_error: Optional[Exception] = None  # of the last failed request
         self._last_fetch_time = 0.0  # Track last API call time for rate limiting
         # Ökofen requires >= 2500ms between requests; use a small margin so timing
         # jitter doesn't trip the boiler's "Wait at least 2500ms" 401 (issue #191).
@@ -982,7 +1022,7 @@ class PellematicHub:
         # Remove '/all' or '/all?' from the end of the host URL
         base_url = self._host.replace('/all?', '/').replace('/all', '/')
         urlsent = f"{base_url}{prefix}_{key}={val}"
-        _LOGGER.debug("Sending API update: %s", urlsent)
+        _LOGGER.debug("Sending API update: %s_%s=%s", prefix, key, val)
         result = send_data(urlsent, self._charset)
 
     async def async_refresh_api_data(self, _now: Optional[int] = None) -> None:
@@ -1010,6 +1050,10 @@ class PellematicHub:
         """Return the name of this hub."""
         return self._name
 
+    def note_request(self) -> None:
+        """Another code path just asked the heater: the next fetch waits its turn."""
+        self._last_fetch_time = time.monotonic()
+
     async def fetch_pellematic_data(self) -> bool:
         """Get data from API with rate limiting.
         
@@ -1023,9 +1067,11 @@ class PellematicHub:
                     fetch_data, self._host, self._charset, self._api_suffix
                 )
                 self.data = result
+                self.last_error = None
                 return True
             except Exception as e:
-                _LOGGER.error("Failed to fetch Pellematic data: %s", e)
+                self.last_error = e
+                _LOGGER.error("Failed to fetch Pellematic data: %s", _mask_urls(str(e)))
                 # Keep existing data if available
                 return False
     
@@ -1269,12 +1315,12 @@ def send_data(url: str, charset: str = DEFAULT_CHARSET) -> str:
         _LOGGER.error(
             "HTTP Error %s when sending data to %s: %s",
             err.code,
-            url,
+            _heater_address(url),
             err.reason,
         )
         raise
     except Exception as err:
-        _LOGGER.error("Error sending data to %s: %s", url, err)
+        _LOGGER.error("Error sending data to %s: %s", _heater_address(url), _mask_urls(str(err)))
         raise
     finally:
         if response is not None:

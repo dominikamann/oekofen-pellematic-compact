@@ -261,6 +261,7 @@ AMBIENT_MAX_PLAUSIBLE = 45
 AMBIENT_MAX_RISE_PER_HOUR = 6
 AMBIENT_SUN_DAYS = 3  # days with implausible readings within AMBIENT_WINDOW_DAYS
 AMBIENT_WINDOW_DAYS = 30
+AMBIENT_RANGE_HOURS = 49  # hours whose readings count: the 48 h of the dashboard's chart reach into a 49th
 
 # Heat pump (experimental)
 WP_STARTS_NOTICE = 15
@@ -336,6 +337,12 @@ NO_MESSAGES = "no_messages"  # text of the last-message sensor before the first 
 CURVE_LEARNING = "learning"
 CURVE_DETERMINED = "determined"
 CURVE_UNDETERMINABLE = "undeterminable"
+# Why a curve is undeterminable (attribute `undeterminable_reasons`):
+CURVE_WHY_SCATTER = "scatter"  # the readings scatter more around the curve than a controller does
+CURVE_WHY_BENT = "bent"  # mild and cold half differ in slope: cut off at a flow limit, or no straight curve
+CURVE_WHY_FLAT = "flat"  # the set point hardly follows the weather
+CURVE_WHY_ROOM = "room_influence"  # the room sensor's part cannot be told from the weather's
+CURVE_WHY_MIN_FLOW = "min_flow"  # mostly at the minimum flow temperature
 CIRCUIT_MIXED = "mixed"
 CIRCUIT_UNMIXED = "unmixed"
 CIRCUIT_UNKNOWN = "unknown"
@@ -513,6 +520,11 @@ def _number(raw: Any) -> Optional[float]:
         return value * float(factor) if factor is not None else value
     except (TypeError, ValueError):
         return value
+
+
+def _is_number(value: Any) -> bool:
+    """A finite int or float from a stored state (bool is no number here)."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def _has_metadata(raw: Any) -> bool:
@@ -1304,6 +1316,7 @@ class CurveHealth:
         self.history_checked: bool = stored.get("history_checked", False)
         self._last: Optional[float] = None
         self._fit_cache: Optional[tuple] = None
+        self._why: tuple[str, ...] = ()
         # Last influence the readings could separate: used while the room sits too still to tell.
         self._influence_known: Optional[float] = stored.get("influence")
         self._influence_config: Optional[float] = None
@@ -1588,6 +1601,7 @@ class CurveHealth:
         )
         points = [(w, x, y) for x, w, y in points]
         result: tuple = (CURVE_LEARNING, None, None, None, None)
+        self._why = ()
         learned = sum(values[0] for values in self._bins.values())
         if (
             learned >= CURVE_MIN_SECONDS
@@ -1599,25 +1613,41 @@ class CurveHealth:
             scatter = math.sqrt(sum(w * (y - offset - slope * x) ** 2 for w, x, y in points) / total)
             middle = len(points) // 2
             lower, upper = _line(points[: middle + 1])[0], _line(points[middle:])[0]
-            if (
-                blocked
-                or scatter > CURVE_MAX_SCATTER_K
-                or abs(lower - upper) > CURVE_MAX_HALF_SLOPE_DIFF
-                or slope < CURVE_MIN_SLOPE
-                or self._sample_scatter(slope, offset, k) > CURVE_MAX_SAMPLE_SCATTER_K
-            ):
+            reasons = [
+                reason
+                for reason, failed in (
+                    (CURVE_WHY_ROOM, blocked),
+                    (CURVE_WHY_BENT, abs(lower - upper) > CURVE_MAX_HALF_SLOPE_DIFF),
+                    (CURVE_WHY_FLAT, slope < CURVE_MIN_SLOPE),
+                    (
+                        CURVE_WHY_SCATTER,
+                        scatter > CURVE_MAX_SCATTER_K
+                        or self._sample_scatter(slope, offset, k) > CURVE_MAX_SAMPLE_SCATTER_K,
+                    ),
+                )
+                if failed
+            ]
+            if reasons:
                 result = (CURVE_UNDETERMINABLE, None, None, None, None)
+                self._why = tuple(reasons)
             else:
                 result = (CURVE_DETERMINED, slope, offset, self._sample_scatter(slope, offset, k), influence)
         elif self._floor is not None and self._floor[4] >= max(CURVE_MIN_SECONDS, learned):
             # Mostly at the minimum flow temperature, and too little beside it for a curve.
             result = (CURVE_UNDETERMINABLE, None, None, None, None)
+            self._why = (CURVE_WHY_MIN_FLOW,)
         self._fit_cache = result
         return result
 
     @property
     def curve_status(self) -> str:
         return self._fit()[0]
+
+    @property
+    def undeterminable_reasons(self) -> tuple[str, ...]:
+        """Why the status is undeterminable (empty otherwise), see CURVE_WHY_*."""
+        self._fit()
+        return self._why
 
     @property
     def slope(self) -> Optional[float]:
@@ -1653,6 +1683,42 @@ class CurveHealth:
     def outdoor_range(self) -> Optional[tuple[float, float]]:
         outdoor = [v[3] / v[0] for v in self._bins.values() if v[0] >= CURVE_MIN_BIN_SECONDS]
         return (min(outdoor), max(outdoor)) if outdoor else None
+
+    def _class_means(self) -> list[float]:
+        """Mean (room set - outdoor) of each class that holds enough time to count."""
+        return sorted(v[1] / v[0] for v in self._bins.values() if v[0] >= CURVE_MIN_BIN_SECONDS)
+
+    @property
+    def classes(self) -> int:
+        """Classes of (room set - outdoor) with enough heating time; the curve needs CURVE_MIN_BINS."""
+        return len(self._class_means())
+
+    @property
+    def spread(self) -> float:
+        """K of (room set - outdoor) between the outermost classes; the curve needs CURVE_MIN_SPREAD_K."""
+        means = self._class_means()
+        return means[-1] - means[0] if means else 0.0
+
+    @property
+    def min_flow_limit(self) -> Optional[float]:
+        """The minimum flow temperature once recognised; readings there are left out."""
+        floor = self._floor
+        if floor is None or floor[3] - floor[2] < CURVE_LIMIT_MIN_SPAN_K:
+            return None
+        return floor[0]
+
+    @property
+    def learn_progress(self) -> float:
+        """Percent towards a curve: the least advanced of heating time, classes and spread."""
+        if self.curve_status != CURVE_LEARNING:
+            return 100.0
+        shares = (
+            self.heating_hours * 3600 / CURVE_MIN_SECONDS,
+            self.classes / CURVE_MIN_BINS,
+            self.spread / CURVE_MIN_SPREAD_K,
+        )
+        # Rounded down and below 100: a curve still learning never reads as complete.
+        return min(99.9, math.floor(1000.0 * min(shares)) / 10)
 
     def flow_at(self, outdoor: float) -> Optional[float]:
         """Flow set point of the curve at this outdoor temperature, for the current room set.
@@ -1743,16 +1809,57 @@ def seed_curve_from_history(curve: CurveHealth, rows: dict[str, list[tuple[float
 
 
 class AmbientHealth:
-    """Outside sensor (`system.L_ambient`): readings no weather can produce."""
+    """Outside sensor (`system.L_ambient`): readings no weather can produce.
+
+    Also keeps the lowest and highest reading of each hour for the last 48 h:
+    the dashboard's temperature chart spreads the outside temperature over a
+    finer part of its axis and needs that span (issue #244). Stored, so that a
+    restart does not empty it; readings this class takes for sun on the sensor
+    are left out, one of them would make the span useless for two days.
+    """
 
     def __init__(self, stored: Optional[dict] = None) -> None:
         stored = stored or {}
         self.sun_days: list[int] = stored.get("sun_days", [])
+        self.hours: list[list[float]] = [  # [hour since epoch, lowest, highest]
+            [int(h[0]), float(h[1]), float(h[2])]
+            for h in stored.get("hours", [])
+            if isinstance(h, list) and len(h) == 3 and all(_is_number(v) for v in h)
+        ] if isinstance(stored.get("hours"), list) else []
         self._samples: list[tuple[float, float]] = []
-        self._now = 0.0
+        # Until the first reading, the end of the newest stored hour: a restart shows the span at once.
+        self._now = (max(h[0] for h in self.hours) + 1) * 3600 - 1 if self.hours else 0.0
 
     def as_dict(self) -> dict:
-        return {"sun_days": self.sun_days}
+        return {"sun_days": self.sun_days, "hours": self.hours}
+
+    def _recent_hours(self) -> list[list[float]]:
+        current = int(self._now // 3600)
+        return [h for h in self.hours if current - AMBIENT_RANGE_HOURS < h[0] <= current]
+
+    @property
+    def lowest_48h(self) -> Optional[float]:
+        hours = self._recent_hours()
+        return round(min(h[1] for h in hours), 1) if hours else None
+
+    @property
+    def highest_48h(self) -> Optional[float]:
+        hours = self._recent_hours()
+        return round(max(h[2] for h in hours), 1) if hours else None
+
+    @property
+    def range_48h(self) -> Optional[float]:
+        low, high = self.lowest_48h, self.highest_48h
+        return round(high - low, 1) if low is not None and high is not None else None
+
+    def _track_hour(self, temp: float) -> None:
+        hour = int(self._now // 3600)
+        if self.hours and self.hours[-1][0] == hour:
+            entry = self.hours[-1]
+            entry[1], entry[2] = min(entry[1], temp), max(entry[2], temp)
+        else:
+            self.hours.append([hour, temp, temp])
+        self.hours = self._recent_hours()
 
     def update(self, system: dict, now: float) -> None:
         self._now = now
@@ -1765,6 +1872,8 @@ class AmbientHealth:
             day = int(now // DAY)
             if day not in self.sun_days:
                 self.sun_days.append(day)
+        else:
+            self._track_hour(temp)
         today = int(now // DAY)
         self.sun_days = [d for d in self.sun_days if today - d < AMBIENT_WINDOW_DAYS]
 
@@ -2165,8 +2274,11 @@ class Diagnosis:
             elif re.fullmatch(r"sk\d+", name):
                 self.solar.setdefault(name, SolarHealth()).update(values, now)
             elif name == "system":
-                self.has_ambient = "L_ambient" in values
-                self.ambient.update(values, now)
+                # Firmware without metadata reports L_ambient in tenths with nothing saying so:
+                # a rise of 0.6 K would read as 6 K, so it gets neither check nor range.
+                self.has_ambient = _has_metadata(values.get("L_ambient"))
+                if self.has_ambient:
+                    self.ambient.update(values, now)
         if data:  # a circuit that is gone from the response takes its finding with it
             self.solar = {n: s for n, s in self.solar.items() if isinstance(data.get(n), dict)}
 

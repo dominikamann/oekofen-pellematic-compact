@@ -35,7 +35,7 @@ async def async_setup_entry(
 ) -> None:
     """Set up the number platform using dynamic discovery."""
     hub_name = entry.data[CONF_NAME]
-    hub = hass.data[DOMAIN][hub_name]["hub"]
+    hub = entry.runtime_data.hub
 
     _LOGGER.debug("Setup entry %s %s", hub_name, hub)
     

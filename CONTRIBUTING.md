@@ -26,6 +26,17 @@ Run a local Home Assistant with the integration against `./config`:
 scripts/start_homeassistant.sh
 ```
 
+The example dashboards in `docs/dashboard-view*.yaml` are generated from the template in
+`custom_components/oekofen_pellematic_compact/dashboard/`, and a test fails when they are stale.
+A hook in `.githooks/` generates them again on every commit or merge that touches the
+integration, the generator or the reference fixture, and adds them to the commit. It needs the
+development environment above and stops when those files have unstaged changes. Enable it once
+per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
 ## Guidelines
 
 - **No hard-coded entity lists.** Entities are discovered from the API metadata

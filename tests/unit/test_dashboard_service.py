@@ -343,7 +343,7 @@ async def test_a_pin_needs_the_switch(hass, enable_custom_integrations):
 
 
 def _dashboard_state(hass):
-    return hass.data[DOMAIN]["Pellematic"]["dashboard"]
+    return hass.config_entries.async_entries(DOMAIN)[0].runtime_data.dashboard
 
 
 async def test_the_view_uses_the_lock_as_home_assistant_registered_it(hass, enable_custom_integrations, hass_storage):

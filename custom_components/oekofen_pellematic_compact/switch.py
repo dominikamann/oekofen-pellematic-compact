@@ -37,7 +37,7 @@ async def async_setup_entry(
     }
     from .lock import dashboard_state
 
-    async_add_entities([DashboardControlsSwitch(hub_name, device_info, dashboard_state(hass, hub_name))])
+    async_add_entities([DashboardControlsSwitch(hub_name, device_info, dashboard_state(entry))])
 
 
 class DashboardControlsSwitch(SwitchEntity, RestoreEntity):

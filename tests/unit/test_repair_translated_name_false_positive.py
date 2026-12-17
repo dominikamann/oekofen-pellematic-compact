@@ -24,6 +24,7 @@ import pytest
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.oekofen_pellematic_compact import PellematicData
 from custom_components.oekofen_pellematic_compact.const import DOMAIN
 from custom_components.oekofen_pellematic_compact.migration import (
     _looks_like_legacy_binary_sensor,
@@ -81,7 +82,7 @@ async def test_refresh_does_not_flag_translated_temperature(hass, api_data):
     class _Hub:
         data = api_data
 
-    hass.data.setdefault(DOMAIN, {})["Chaudiere"] = {"hub": _Hub()}
+    config_entry.runtime_data = PellematicData(hub=_Hub())
 
     with patch(
         "homeassistant.helpers.issue_registry.async_create_issue"

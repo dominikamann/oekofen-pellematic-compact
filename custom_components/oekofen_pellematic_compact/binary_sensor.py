@@ -23,7 +23,7 @@ async def async_setup_entry(
 ) -> None:
     """Set up binary sensors using dynamic discovery."""
     hub_name = entry.data[CONF_NAME]
-    hub = hass.data[DOMAIN][hub_name]["hub"]
+    hub = entry.runtime_data.hub
 
     device_info = {
         "identifiers": {(DOMAIN, hub_name)},
@@ -66,7 +66,7 @@ async def async_setup_entry(
                     e,
                 )
 
-        monitor = hass.data[DOMAIN][hub_name].get("diagnosis")
+        monitor = entry.runtime_data.diagnosis
         if monitor is not None:
             entities.extend(create_diagnosis_binary_sensors(hub_name, hub, device_info, monitor))
 

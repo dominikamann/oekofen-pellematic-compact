@@ -1,0 +1,59 @@
+#!/bin/sh
+# Keeps the generated example dashboards (docs/dashboard-view*.yaml) in step with what
+# tools/generate_dashboard.py makes of the reference fixture: when a commit touches the
+# integration, the generator or that fixture, the three views are generated again and added
+# to the commit. pre-merge-commit runs this script too.
+# Enable once per clone:  git config core.hooksPath .githooks
+
+ROOT=$(git rev-parse --show-toplevel) || exit 1
+cd "$ROOT" || exit 1
+
+FIXTURE=tests/fixtures/api_response_base_da.json
+VIEWS="docs/dashboard-view.yaml docs/dashboard-view.en.yaml docs/dashboard-view.fr.yaml"
+
+# Everything the generated views depend on: the template and its translations, discovery
+# and diagnosis (entities_from_response), the generator and the fixture.
+set -- custom_components/oekofen_pellematic_compact tools/generate_dashboard.py "$FIXTURE"
+
+git diff --cached --quiet -- "$@" && exit 0
+
+stop() {
+    echo "pre-commit: $1" >&2
+    echo "pre-commit: (git commit --no-verify skips this check; tests/unit/test_dashboard.py still catches stale views)" >&2
+    exit 1
+}
+
+# "git commit <path>" / "--only" commit through a temporary index: files added here would
+# not reach the real index, and the next commit would take the old views back.
+case "$(basename "${GIT_INDEX_FILE:-index}")" in
+    index | index.lock) ;;
+    *) stop "the example dashboards may need regenerating. Stage your files with git add and run git commit without file names." ;;
+esac
+
+# The generator reads the working tree, so it must equal what is committed.
+git diff --quiet -- "$@" ||
+    stop "files the example dashboards depend on have unstaged changes. Stage or stash them first."
+
+if [ -x .venv/bin/python ]; then PYTHON=.venv/bin/python; else PYTHON=python3; fi
+"$PYTHON" -c "import homeassistant" 2>/dev/null ||
+    stop "regenerating the example dashboards needs the development environment (.venv with Home Assistant, see CONTRIBUTING.md)."
+
+generate() {  # language, output file
+    "$PYTHON" tools/generate_dashboard.py "$FIXTURE" --language "$1" -o "$2" ||
+        stop "generating $2 failed."
+}
+
+generate de docs/dashboard-view.yaml
+generate en docs/dashboard-view.en.yaml
+generate fr docs/dashboard-view.fr.yaml
+
+# shellcheck disable=SC2086
+if ! git diff --quiet -- $VIEWS; then
+    git add -- $VIEWS
+    # git merge has written its tree before pre-merge-commit runs and ignores the index now;
+    # stopping here leaves the merge in progress with the views staged for "git commit".
+    [ -n "$OEKOFEN_MERGE_HOOK" ] &&
+        stop "regenerated the example dashboards in docs/ and staged them. Run git commit to finish the merge."
+    echo "pre-commit: regenerated the example dashboards in docs/ and added them to the commit."
+fi
+exit 0

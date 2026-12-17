@@ -253,6 +253,27 @@ def test_every_installation_gets_a_dashboard_of_its_own_entities(fixture, langua
     assert view["sections"] and all(section["cards"] for section in view["sections"])
     for card in _cards(view):
         assert not any(key.startswith("x_") for key in card), card.get("type")
+    _assert_series_name_their_axes(view)
+
+
+def _assert_series_name_their_axes(view: dict) -> None:
+    """apexcharts-card throws on a series whose `yaxis_id` names no axis of its card."""
+    for card in _cards(view):
+        axes = card.get("yaxis") or []
+        if len(axes) < 2:
+            continue
+        ids = {axis.get("id") for axis in axes}
+        for series in card.get("series", []):
+            assert series.get("yaxis_id") in ids, (card.get("header", {}).get("title"), series.get("entity"))
+
+
+@pytest.mark.parametrize("fixture", FIXTURES)
+def test_without_an_outside_sensor_the_chart_keeps_its_axes_consistent(fixture):
+    """Issue #244: the outside temperature has an axis of its own; without the sensor both go."""
+    entities = {k: v for k, v in _entities(fixture, name="Heizung Keller").items() if "l_ambient" not in k}
+    view = dashboard.generate(entities, "en")
+    _assert_series_name_their_axes(view)
+    assert "Outside °C" not in dashboard.to_yaml(view)
 
 
 MAIN_VALUE = {
@@ -679,3 +700,113 @@ def test_every_boiler_with_a_daily_figure_gets_the_consumption_chart(fixture):
     view = dashboard.generate(_entities(fixture))
     charts = [card["header"]["title"] for card in _cards(view) if card["type"] == "custom:apexcharts-card"]
     assert ("Pelletverbrauch pro Tag" in charts) == reports
+
+
+@needs_node
+def test_a_circuit_with_a_room_sensor_shows_the_measured_room_temperature():
+    """Discussion #218 (LeNicoDesBois): 'Raum Ist' next to 'Raum Soll'; without a sensor the controller reports 0."""
+    view = dashboard.generate(_entities(REFERENCE_FIXTURE))
+    circuit, check = _card(view, "'mdi:radiator', 'Heizkreis"), _card(view, "Vorlauf-Check")
+    room, room_set = "sensor.pellematic_hk1_l_roomtemp_act", "sensor.pellematic_hk1_l_roomtemp_set"
+    base = {"sensor.pellematic_hk1_l_flowtemp_act": 40, "sensor.pellematic_hk1_l_flowtemp_set": 40, room_set: 21}
+    with_sensor, without, missing = _render([
+        {"body": circuit, "states": _states(**base, **{room: 22.3})},
+        {"body": circuit, "states": _states(**base, **{room: 0})},
+        {"body": circuit, "states": _states(**base)},
+    ])
+    assert "Raum Ist" in with_sensor and "22,3 °C" in with_sensor and "Raum Soll" in with_sensor
+    for text in (without, missing):
+        assert "Raum Ist" not in text and "Raum Soll" in text
+
+    tile_with, tile_without = _render([
+        {"body": check, "states": _states(**base, **{room: 22.3})},
+        {"body": check, "states": _states(**base, **{room: 0})},
+    ])
+    assert "Raum Ist" in tile_with and "22,3°" in tile_with and "Soll 21°" in tile_with
+    assert "Raum Ist" not in tile_without and "Raum Soll" in tile_without
+
+
+def test_an_installation_without_the_room_value_names_no_room_entity():
+    entities = {k: v for k, v in _entities(REFERENCE_FIXTURE).items() if "roomtemp_act" not in k}
+    text = dashboard.to_yaml(dashboard.generate(entities))
+    assert "roomtemp_act" not in text
+
+
+@needs_node
+def test_the_hot_water_card_shows_whether_its_pump_runs_like_the_circuit_card():
+    """Discussion #5 (sebgiraud): 'Pumpe' / 'Pumpe aus' as on the heating circuit card."""
+    view = dashboard.generate(_entities(REFERENCE_FIXTURE))
+    card = _card(view, "'mdi:shower-head', 'Warmwasser")
+    base = {"sensor.pellematic_ww1_l_ontemp_act": 50}
+    running, stopped = _render([
+        {"body": card, "states": _states(**base, **{"binary_sensor.pellematic_ww1_l_pump": "on"})},
+        {"body": card, "states": _states(**base, **{"binary_sensor.pellematic_ww1_l_pump": "off"})},
+    ])
+    assert "Pumpe" in running and "Pumpe aus" not in running
+    assert "Pumpe aus" in stopped
+
+
+def test_a_hot_water_circuit_without_the_pump_value_names_no_pump_entity():
+    entities = {k: v for k, v in _entities(REFERENCE_FIXTURE).items() if "ww1_l_pump" not in k}
+    view = dashboard.generate(entities)
+    card = _card(view, "'mdi:shower-head', 'Warmwasser")
+    assert "binary_sensor.pellematic_ww1_l_pump" not in card
+
+
+@pytest.mark.parametrize("fixture", FIXTURES)
+def test_charts_keep_the_classic_layout(fixture):
+    """Issue #271: apexcharts-card 3 draws cards without `layout` in its modern layout, which fades the
+    modulation area out and hides the legend. `classic` keeps the look in 2.5 and 3."""
+    view = dashboard.generate(_entities(fixture))
+    charts = [card for card in _cards(view) if card["type"] == "custom:apexcharts-card"]
+    assert charts
+    assert all(card.get("layout") == "classic" for card in charts)
+
+
+@pytest.mark.parametrize("fixture", FIXTURES)
+def test_the_modulation_area_is_drawn_in_steps(fixture):
+    """Issue #273: the chart's smooth curve drew the modulation, which changes in steps, as waves
+    that dipped below 0 %."""
+    view = dashboard.generate(_entities(fixture))
+    series = [s for card in _cards(view) if card["type"] == "custom:apexcharts-card"
+              for s in card["series"] if s.get("type") == "area"]
+    assert all(s.get("curve") == "stepline" for s in series), series
+
+
+@needs_node
+def test_the_curve_card_tells_learning_from_undeterminable():
+    """Discussion #264: learning had ended (100 %) but the card still said "learning"."""
+    view = dashboard.generate(_entities(REFERENCE_FIXTURE))
+    card = _card(view, "Heizkurve aus Messwerten")
+    curve = "sensor.pellematic_hk1_heating_curve_slope"
+
+    def state(**attributes):
+        return {curve: {"state": "unknown", "attributes": attributes}}
+
+    learning, almost, undeterminable, reasonless, min_flow = _render([
+        {"body": card, "states": state(status="learning", learning_progress=40)},
+        {"body": card, "states": state(status="learning", learning_progress=99.9)},
+        {"body": card, "states": state(status="undeterminable", learning_progress=100,
+                                       undeterminable_reasons=["bent", "scatter"])},
+        {"body": card, "states": state(status="undeterminable", learning_progress=100)},
+        {"body": card, "states": state(status="undeterminable", undeterminable_reasons=["min_flow"])},
+    ])
+    assert "lernt 40 %" in learning and "nicht bestimmbar" not in learning
+    assert "lernt 99 %" in almost  # still learning never reads as 100 %
+    assert "nicht bestimmbar" in undeterminable and "lernt" not in undeterminable
+    assert "Keine Kurve erkennbar (geknickt · streut)" in undeterminable
+    assert "Keine Kurve erkennbar" in reasonless and "()" not in reasonless
+    assert "(meist auf Mindestvorlauf)" in min_flow and "min_flow" not in min_flow
+
+    english = _card(dashboard.generate(_entities(REFERENCE_FIXTURE), "en"), "Heating curve from readings")
+    shown = _render([{"body": english, "states": state(status="undeterminable", undeterminable_reasons=["bent"])}])[0]
+    assert "undeterminable" in shown and "No curve recognisable (bent)" in shown
+
+
+def test_every_reason_a_curve_can_be_undeterminable_has_a_label():
+    from custom_components.oekofen_pellematic_compact import diagnosis
+
+    reasons = {value for name, value in vars(diagnosis).items() if name.startswith("CURVE_WHY_")}
+    template = (ROOT / "custom_components" / "oekofen_pellematic_compact" / "dashboard" / "view.yaml").read_text(encoding="utf-8")
+    line = next(line for line in template.splitlines() if "const why = {" in line)
+    assert reasons and all(f"{reason}: '" in line for reason in reasons), reasons

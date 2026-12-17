@@ -7,8 +7,16 @@
         "data": {
           "host": "JSON-API URL (inkl. Passwort)",
           "name": "Name der Integration",
+          "scan_interval": "Aktualisierungsintervall (Sekunden)",
           "charset": "Zeichensatz (iso-8859-1 oder utf-8)",
           "old_firmware": "Alte Firmware-Version (ca. v3.10)"
+        },
+        "data_description": {
+          "host": "Am Touch-Display der Heizung: Allgemeine Einstellungen → Netzwerkeinstellungen, JSON-Schnittstelle aktivieren und die dort angezeigte URL eingeben, sie endet auf /all.",
+          "name": "Name des Geräts in Home Assistant. Die Entitäts-IDs beginnen damit, ein kurzer Name wie pellematic ist daher am besten.",
+          "scan_interval": "Wie oft die Heizung abgefragt wird, in Sekunden. 30 ist ein guter Wert; die Heizung antwortet höchstens alle 2,5 Sekunden.",
+          "charset": "Wird automatisch erkannt. Nur ändern, wenn Umlaute verstümmelt sind (ü erscheint als Ã¼).",
+          "old_firmware": "Wird automatisch erkannt. Nur einschalten, wenn die Einrichtung scheitert oder Werte fehlen, bei Firmware ohne erweiterte Daten (um v3.10): Die Heizung wird dann mit ?? statt ? abgefragt. Wieder ausschalten, wenn danach die Verbindung scheitert."
         }
       },
       "reconfigure": {
@@ -20,6 +28,13 @@
           "charset": "Zeichensatz (iso-8859-1 oder utf-8)",
           "old_firmware": "Alte Firmware-Version (ca. v3.10)",
           "notifications": "Diagnose-Befunde als Home-Assistant-Benachrichtigung anzeigen"
+        },
+        "data_description": {
+          "host": "Am Touch-Display der Heizung: Allgemeine Einstellungen → Netzwerkeinstellungen, JSON-Schnittstelle aktivieren und die dort angezeigte URL eingeben, sie endet auf /all.",
+          "scan_interval": "Wie oft die Heizung abgefragt wird, in Sekunden. 30 ist ein guter Wert; die Heizung antwortet höchstens alle 2,5 Sekunden.",
+          "charset": "Wird automatisch erkannt. Nur ändern, wenn Umlaute verstümmelt sind (ü erscheint als Ã¼).",
+          "old_firmware": "Wird automatisch erkannt. Nur einschalten, wenn die Einrichtung scheitert oder Werte fehlen, bei Firmware ohne erweiterte Daten (um v3.10): Die Heizung wird dann mit ?? statt ? abgefragt. Wieder ausschalten, wenn danach die Verbindung scheitert.",
+          "notifications": "Jeder neue Diagnose-Befund erscheint zusätzlich als Benachrichtigung in Home Assistant."
         }
       }
     },
@@ -27,11 +42,14 @@
       "already_configured": "Gerät ist bereits konfiguriert",
       "cannot_connect": "Verbindung zur API fehlgeschlagen. Überprüfen Sie die URL und das Passwort. Falls die URL korrekt ist, könnte die Ökofen-API zu viele Anfragen blockieren - bitte warten Sie einen Moment und versuchen Sie es erneut.",
       "usage_page": "Die Heizung hat statt Daten die Hilfeseite ihrer JSON-Schnittstelle geschickt. Das bedeutet fast immer, dass die URL oder das JSON-Passwort falsch ist. Die URL muss so aussehen: http://IP:PORT/PASSWORT/all - mit /all am Ende und dem JSON-Passwort, das der Touch dort anzeigt, wo Sie die JSON-Schnittstelle aktiviert haben.",
-      "invalid_charset": "Ungültige Zeichenkodierung. Verwenden Sie einen gültigen Python-Codec (z.B. iso-8859-1, utf-8, windows-1252)"
+      "invalid_charset": "Ungültige Zeichenkodierung. Verwenden Sie einen gültigen Python-Codec (z.B. iso-8859-1, utf-8, windows-1252)",
+      "invalid_host_ip": "Das ist nicht die JSON-URL der Heizung. Sie muss so aussehen: http://IP:PORT/PASSWORT/all, mit den Werten, die der Touch dort anzeigt, wo Sie die JSON-Schnittstelle aktiviert haben."
     },
     "abort": {
       "already_configured": "Gerät ist bereits konfiguriert",
-      "reconfiguration_successful": "Konfiguration erfolgreich aktualisiert. Die Integration wird neu geladen - Entitäten werden innerhalb von 1-2 Minuten verfügbar sein."
+      "reconfiguration_successful": "Konfiguration erfolgreich aktualisiert. Die Integration wird neu geladen - Entitäten werden innerhalb von 1-2 Minuten verfügbar sein.",
+      "missing_entry_id": "Es wurde keine Integration zum Neukonfigurieren übergeben.",
+      "entry_not_found": "Die zu konfigurierende Integration existiert nicht mehr."
     }
   },
   "entity": {
@@ -55,6 +73,9 @@
       },
       "message_count": {
         "name": "Meldungen gesamt"
+      },
+      "outside_range_48h": {
+        "name": "Außentemperatur Spanne 48 h"
       },
       "flue_gas_index": {
         "name": "Pellematic {number} Saugzug-Index"

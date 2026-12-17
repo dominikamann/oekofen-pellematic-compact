@@ -83,6 +83,41 @@ def test_curve_keeps_learning_without_enough_data():
     assert few_bins.curve_status == CURVE_LEARNING
 
 
+def test_learning_progress_names_what_is_missing():
+    fresh = CurveHealth()
+    assert fresh.learn_progress == 0.0 and fresh.classes == 0 and fresh.spread == 0.0
+
+    short = CurveHealth()
+    _feed(short, [-8, -6, -4, -2, 0, 2], hours_each=2)  # 12 h over 10 K: time is what is missing
+    assert short.classes == 6 and short.spread == pytest.approx(10.0)
+    assert short.learn_progress == pytest.approx(100 * short.heating_hours / 24, abs=0.1)
+    assert 45 < short.learn_progress < 50
+
+    narrow = CurveHealth()
+    _feed(narrow, [4, 5, 6, 7], hours_each=12)  # 48 h, but 2 classes about 2-3 K apart
+    assert narrow.classes == 2
+    assert narrow.learn_progress == pytest.approx(100 * narrow.spread / 6, abs=0.1)
+    assert narrow.learn_progress < 50
+
+    few_bins = CurveHealth()
+    _feed(few_bins, [-8, 0, 8], hours_each=12)
+    assert few_bins.classes == 3 and few_bins.learn_progress == pytest.approx(75.0)
+
+    done = CurveHealth()
+    _feed(done, WINTER)
+    assert done.curve_status == CURVE_DETERMINED and done.learn_progress == 100.0
+
+
+def test_the_minimum_flow_temperature_is_shown_once_recognised():
+    curve = CurveHealth()
+    curve.add_sample(HOUR, 14.0, 21.0, 40.0, 40.0, None)
+    assert curve.min_flow_limit is None  # one kind of weather: could still be the curve
+    curve.add_sample(HOUR, 12.5, 21.0, 40.0, 40.0, None)
+    assert curve.min_flow_limit == 40.0
+    assert CurveHealth(curve.as_dict()).min_flow_limit == 40.0
+    assert CurveHealth().min_flow_limit is None
+
+
 @pytest.mark.parametrize(
     "shape",
     [{"flow_max": 50.0}, {"flow_max": 45.0, "flow_min": 45.0}],
@@ -93,6 +128,7 @@ def test_clipped_curve_is_not_reported(shape):
     _feed(curve, WINTER, **shape)
     assert curve.curve_status == CURVE_UNDETERMINABLE
     assert curve.slope is None
+    assert curve.undeterminable_reasons  # the attribute says why
 
 
 def test_a_curve_cut_off_only_at_the_upper_edge_is_not_reported_either():
@@ -100,6 +136,7 @@ def test_a_curve_cut_off_only_at_the_upper_edge_is_not_reported_either():
     curve = CurveHealth()
     _feed(curve, WINTER, flow_max=58.0)
     assert curve.curve_status == CURVE_UNDETERMINABLE
+    assert curve.undeterminable_reasons == ("scatter",)  # too few clipped classes to bend the halves
 
 
 def _learned_share(curve):
@@ -167,6 +204,7 @@ def test_a_circuit_mostly_at_its_limit_has_no_curve_to_read():
     curve = CurveHealth()
     _feed(curve, [6, 8, 10, 12, 14], flow_min=60.0)
     assert curve.curve_status == CURVE_UNDETERMINABLE
+    assert curve.undeterminable_reasons == ("min_flow",)
 
 
 def test_a_limit_raised_on_the_controller_starts_the_curve_over():
@@ -316,6 +354,7 @@ def test_readings_scattering_more_than_a_controller_does_give_no_curve():
     curve = CurveHealth()
     _noisy_circuit(curve, 6, 0.3)
     assert curve.curve_status == CURVE_UNDETERMINABLE
+    assert curve.undeterminable_reasons == ("scatter",)
 
 
 def test_state_of_this_version_is_kept_whatever_its_status():
@@ -845,6 +884,7 @@ def test_readings_scattered_by_something_the_model_lacks_are_not_reported():
             curve.add_sample(HOUR, ambient, 21.0, flow_set, flow_set, None, True)  # no room reading
     assert curve.curve_status == CURVE_UNDETERMINABLE
     assert curve.room_influence is None
+    assert "scatter" in curve.undeterminable_reasons
 
 
 def test_no_room_influence_is_reported_as_zero_when_a_sensor_exists():
@@ -1018,3 +1058,33 @@ def test_room_influence_survives_a_restart_and_seeding_takes_the_room_series():
     seed_curve_from_history(seeded, rows)
     assert seeded.slope == pytest.approx(1.2, abs=0.03)
     assert seeded.room_influence == pytest.approx(5.0, abs=0.3)
+
+
+def test_a_curve_that_is_learning_or_determined_names_no_reason():
+    learning, done = CurveHealth(), CurveHealth()
+    _feed(learning, [5, 10], hours_each=2)
+    _feed(done, WINTER)
+    assert learning.curve_status == CURVE_LEARNING and learning.undeterminable_reasons == ()
+    assert done.curve_status == CURVE_DETERMINED and done.undeterminable_reasons == ()
+
+
+def test_state_of_discussion_264_is_undeterminable_because_the_readings_scatter_and_bend():
+    """cperrier, 4.8.7b2: 100 % learned, room influence separated, yet no curve."""
+    curve = CurveHealth({
+        "bins": {
+            "5": [101547.274, 1142117.132, 2416122.253, 1041149.226, 103615.278, 12862050.645,
+                  1169111.415, 116515.197, 27205301.472, 2512819.411, 57748984.028],
+            "6": [129892.863, 1642931.928, 3205338.818, 1137081.578, 139177.631, 20824629.179,
+                  1752644.56, 195613.956, 40526044.24, 3680138.299, 80481221.823],
+            "7": [63411.217, 920356.382, 1603181.41, 415188.071, 54932.07, 13374714.69,
+                  803689.473, 69301.587, 23325734.127, 1525747.397, 41434704.097],
+            "8": [128577.059, 2214354.964, 3934576.821, 549373.012, 156785.534, 38162772.863,
+                  2689616.631, 203461.566, 67733131.292, 4849804.36, 120637373.557],
+            "9": [39596.424, 719684.685, 1273461.959, 131638.392, 53736.607, 13080903.883,
+                  976915.502, 76409.932, 23147211.131, 1745868.726, 41045480.857],
+        },
+        "room_set": 21.5, "influence": 5.4512799035878245,
+        "floor": [42.6, 96939.915, 10.8, 10.8, 0.0, 0.0], "version": 2, "history_checked": True,
+    })
+    assert curve.curve_status == CURVE_UNDETERMINABLE and curve.learn_progress == 100.0
+    assert curve.undeterminable_reasons == ("bent", "scatter")

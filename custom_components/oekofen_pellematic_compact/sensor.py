@@ -14,7 +14,7 @@ from .const import (
     ATTR_MODEL,
     get_api_value,
 )
-from .dynamic_discovery import discover_all_entities
+from .dynamic_discovery import discover_all_entities, is_fraction_percent
 from .diagnosis_entities import create_diagnosis_sensors
 from . import state_bits
 
@@ -163,7 +163,7 @@ async def async_setup_entry(
 ) -> None:
     """Setup entry using dynamic discovery."""
     hub_name = entry.data[CONF_NAME]
-    hub = hass.data[DOMAIN][hub_name]["hub"]
+    hub = entry.runtime_data.hub
             
     _LOGGER.debug("Setup entry %s %s", hub_name, hub)
 
@@ -227,7 +227,7 @@ async def async_setup_entry(
             except Exception as e:
                 _LOGGER.error("Failed to create error sensor %d: %s", error_count, e)
 
-        monitor = hass.data[DOMAIN][hub_name].get("diagnosis")
+        monitor = entry.runtime_data.diagnosis
         if monitor is not None:
             entities.extend(create_diagnosis_sensors(hub_name, hub, device_info, monitor, data))
 
@@ -472,6 +472,8 @@ class PellematicSensor(SensorEntity):
         factor = raw_data.get("factor") if isinstance(raw_data, dict) else None
         if factor is not None and _factor_is_misdeclared(self._prefix, self._key, current_value):
             factor = 1
+        elif is_fraction_percent(self._prefix, self._key, raw_data):
+            factor = 100
         if factor is not None:
             try:
                 result = float(current_value) * float(factor)

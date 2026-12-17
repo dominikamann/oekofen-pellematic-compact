@@ -341,6 +341,7 @@ sections:
         return `<div style="text-align:left">${head('mdi:radiator', '⟦Heizkreis⟧⟪hk⟫', tcol(vl), !S('binary_sensor.pellematic_hk1_l_pump') ? '' : pump ? badge('⟦Pumpe⟧', '#26C6DA', true) : badge('⟦Pumpe aus⟧', '#9E9E9E'))}
           ${big(vl, '⟦Vorlauf⟧ · ⟦Soll⟧ ' + fmt(vs,0) + ' °C')}
           ${row('⟦Status⟧', stext('sensor.pellematic_hk1_l_statetext'))}⟪if:sensor.pellematic_hk1_l_statetext⟫
+          ${(() => { const ri = n('sensor.pellematic_hk1_l_roomtemp_act'); return isNaN(ri) || ri === 0 ? '' : row('⟦Raum Ist⟧', fmt(ri,1) + ' °C'); })()}⟪if:sensor.pellematic_hk1_l_roomtemp_act⟫
           ${row('⟦Raum Soll⟧', fmt(n('sensor.pellematic_hk1_l_roomtemp_set'),0) + ' °C')}⟪if:sensor.pellematic_hk1_l_roomtemp_set⟫
           ${slope && !isNaN(parseFloat(slope.state)) ? row('⟦Heizkurve⟧', '⟦Steigung⟧ ' + fmt(parseFloat(slope.state),1) + ' · ' + fmt(slope.attributes.flow_at_0,0) + '° ⟦bei⟧ 0°') : ''}⟪if:sensor.pellematic_hk1_heating_curve_slope⟫
         </div>`;
@@ -398,7 +399,7 @@ sections:
 
         const ww = n('sensor.pellematic_ww1_l_ontemp_act'), wo = n('sensor.pellematic_ww1_l_offtemp_act');
         const pump = on('binary_sensor.pellematic_ww1_l_pump');
-        return `<div style="text-align:left">${head('mdi:shower-head', '⟦Warmwasser⟧⟪ww⟫', tcol(ww), pump ? badge('⟦lädt⟧', '#42A5F5', true) : '')}
+        return `<div style="text-align:left">${head('mdi:shower-head', '⟦Warmwasser⟧⟪ww⟫', tcol(ww), !S('binary_sensor.pellematic_ww1_l_pump') ? '' : pump ? badge('⟦Pumpe⟧', '#42A5F5', true) : badge('⟦Pumpe aus⟧', '#9E9E9E'))}
           ${big(ww, isNaN(wo) ? '⟦Ein-Fühler⟧' : '⟦Ein-Fühler⟧ · ⟦Aus⟧ ' + fmt(wo) + ' °C')}
           ${row('⟦Soll / Min⟧', fmt(n('number.pellematic_ww1_temp_max_set'),0) + ' / ' + fmt(n('number.pellematic_ww1_temp_min_set'),0) + ' °C')}⟪if:number.pellematic_ww1_temp_max_set⟫⟪if:number.pellematic_ww1_temp_min_set⟫
           ${row('⟦Status⟧', stext('sensor.pellematic_ww1_l_statetext'))}⟪if:sensor.pellematic_ww1_l_statetext⟫
@@ -539,10 +540,17 @@ sections:
           if (!isNaN(out) && !isNaN(vl)) svg += `<circle cx="${X(out)}" cy="${Y(vl)}" r="6" fill="none" stroke="#26C6DA" stroke-width="2.5"/>`;
           info = `⟦Steigung⟧ <b>${fmt(slope,1)}</b> · ⟦Niveau⟧ <b>${fmt(off,0)} K</b> · ${fmt(a.flow_at_0,0)}° ⟦bei⟧ 0° · ${fmt(a.flow_at_minus_10,0)}° ⟦bei⟧ −10°`;
         }
+        // Learning shows its progress; undeterminable (learning done, but the set points fit no one curve) says why.
+        const why = {bent: '⟦geknickt⟧', scatter: '⟦streut⟧', flat: '⟦folgt kaum dem Wetter⟧', room_influence: '⟦Raumeinfluss nicht trennbar⟧', min_flow: '⟦meist auf Mindestvorlauf⟧'};
+        const reasons = (Array.isArray(a.undeterminable_reasons) ? a.undeterminable_reasons : []).map((r) => why[r] || r).join(' · ');
+        const undet = a.status === 'undeterminable';
+        const bcol = undet ? '#FFA726' : '#42A5F5';
+        const badge = a.status === 'determined' ? `⟦${fmt(a.heating_hours,0)} h Daten⟧` : undet ? '⟦nicht bestimmbar⟧' : `⟦lernt⟧ ${typeof a.learning_progress === 'number' ? fmt(Math.floor(a.learning_progress),0) + ' %' : '…'}`;
+        if (undet) info = `⟦Keine Kurve erkennbar⟧${reasons ? ` (${reasons})` : ''}`;
         const legend = (c, t, ring) => `<span style="display:inline-flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:50%;${ring ? `border:2px solid ${c}` : `background:${c}`}"></span>${t}</span>`;
         return `<div style="text-align:left">
-          <div style="display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600"><ha-icon icon="mdi:chart-bell-curve" style="--mdc-icon-size:18px;color:#FF7043"></ha-icon>⟦Heizkurve (ermittelt)⟧
-            <span style="margin-left:auto;font-size:11px;padding:2px 8px;border-radius:10px;background:${mix('#42A5F5',15)};color:#42A5F5">${a.status === 'determined' ? `⟦${fmt(a.heating_hours,0)} h Daten⟧` : '⟦lernt …⟧'}</span></div>
+          <div style="display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600"><ha-icon icon="mdi:chart-bell-curve" style="--mdc-icon-size:18px;color:#FF7043"></ha-icon>⟦Heizkurve aus Messwerten⟧
+            <span style="margin-left:auto;font-size:11px;padding:2px 8px;border-radius:10px;background:${mix(bcol,15)};color:${bcol}">${badge}</span></div>
           <div style="font-size:12px;color:var(--secondary-text-color);margin:2px 0 6px">${info}</div>
           <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">${svg}</svg>
           <div style="display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--secondary-text-color);margin-top:4px">
@@ -597,8 +605,9 @@ sections:
         const SRC = 'sensor.pellematic_pe1_l_temp_act', srcName = '⟦Kessel⟧', srcOver = '⟦Kessel über Soll⟧';⟪unless:sensor.pellematic_pu1_l_tpo_act⟫⟪if:sensor.pellematic_pe1_l_temp_act⟫
         const SRC = 'sensor.pellematic_wp1_l_temp_flow_is', srcName = '⟦Wärmepumpe⟧', srcOver = '⟦Wärmepumpe über Soll⟧';⟪unless:sensor.pellematic_pu1_l_tpo_act⟫⟪unless:sensor.pellematic_pe1_l_temp_act⟫⟪if:sensor.pellematic_wp1_l_temp_flow_is⟫
         const SRC = null, srcName = '', srcOver = '';⟪unless:sensor.pellematic_pu1_l_tpo_act⟫⟪unless:sensor.pellematic_pe1_l_temp_act⟫⟪unless:sensor.pellematic_wp1_l_temp_flow_is⟫
-        const E = {vl: 'sensor.pellematic_hk1_l_flowtemp_act', vs: 'sensor.pellematic_hk1_l_flowtemp_set', po: SRC, pm: 'sensor.pellematic_pu1_l_tpm_act', out: 'sensor.pellematic_system_l_ambient', rs: 'sensor.pellematic_hk1_l_roomtemp_set', st: 'sensor.pellematic_hk1_l_state', sur: 'sensor.pellematic_hk1_flow_surplus', ty: 'sensor.pellematic_hk1_circuit_type', diag: 'sensor.pellematic_diagnosis'};
-        const vl = n(E.vl), vs = n(E.vs), po = n(E.po), pm = n(E.pm), out = n(E.out), rs = n(E.rs);
+        const E = {vl: 'sensor.pellematic_hk1_l_flowtemp_act', vs: 'sensor.pellematic_hk1_l_flowtemp_set', po: SRC, pm: 'sensor.pellematic_pu1_l_tpm_act', out: 'sensor.pellematic_system_l_ambient', rs: 'sensor.pellematic_hk1_l_roomtemp_set', ri: 'sensor.pellematic_hk1_l_roomtemp_act', st: 'sensor.pellematic_hk1_l_state', sur: 'sensor.pellematic_hk1_flow_surplus', ty: 'sensor.pellematic_hk1_circuit_type', diag: 'sensor.pellematic_diagnosis'};
+        const vl = n(E.vl), vs = n(E.vs), po = n(E.po), pm = n(E.pm), out = n(E.out), rs = n(E.rs), ri = n(E.ri);
+        const room = !isNaN(ri) && ri !== 0;  // ⟦ohne Raumfühler meldet der Regler 0⟧
         const sur = S(E.sur), ty = S(E.ty), hk = S(E.st), dg = S(E.diag);
         const d = vl - vs, res = po - vs;
         const idle = !isNaN(vs) && vs <= 10;  // ⟦Sollwert auf Frostschutz, der Kreis heizt nicht⟧
@@ -637,7 +646,7 @@ sections:
             ${tile('⟦Kreis⟧', ty ? (mixed ? '⟦gemischt⟧' : ty.state === 'unmixed' ? '⟦ungemischt⟧' : '–') : '–', ty && ty.attributes.source === 'learned' ? '⟦gelernt⟧' : '⟦laut Regler⟧')}⟪if:sensor.pellematic_hk1_circuit_type⟫
             ${tile('⟦Puffer Mitte⟧', fmt(pm,1) + '°', '⟦unter oben⟧ ' + fmt(po - pm,1) + ' K')}⟪if:sensor.pellematic_pu1_l_tpm_act⟫
             ${tile('⟦Außen⟧', fmt(out,0) + '°', '⟦Außenfühler⟧')}⟪if:sensor.pellematic_system_l_ambient⟫
-            ${tile('⟦Raum Soll⟧', fmt(rs,0) + '°', '⟦Heizkreis⟧')}⟪if:sensor.pellematic_hk1_l_roomtemp_set⟫
+            ${room ? tile('⟦Raum Ist⟧', fmt(ri,1) + '°', '⟦Soll⟧ ' + fmt(rs,0) + '°') : tile('⟦Raum Soll⟧', fmt(rs,0) + '°', '⟦Heizkreis⟧')}⟪if:sensor.pellematic_hk1_l_roomtemp_set⟫
           </div>
           <div style="font-size:12px;color:var(--secondary-text-color);margin-top:8px;line-height:1.45">${note}</div>
         </div>`;
@@ -658,6 +667,8 @@ sections:
     grid_options:
       columns: 12
   - type: custom:apexcharts-card
+    # classic: apexcharts-card 3 defaults to its modern layout, which fades the modulation area out (#271)
+    layout: classic
     graph_span: 48h
     update_interval: 5min
     header:
@@ -1032,9 +1043,21 @@ sections:
     heading: ⟦Verlauf⟧
     icon: mdi:chart-line
     heading_style: title
+  # The outside temperature changes by a few degrees in 48 h, boiler and flow by 40 or more. The
+  # lower part of the °C axis gives the span of the outside temperature (lowest -2 up to the next
+  # ten above highest +2, from the diagnosis sensor) three fine steps; above it every step is
+  # 10 K (issue #244). transform maps each value onto that axis in steps, label and tooltip
+  # formatters map back. Without the sensor, or when the fine steps would be 10 K or more
+  # (summer: the outside temperature reaches boiler and flow), every step is 10 K. Both ways the
+  # axis counts steps, because the card evaluates stepSize only once. The card caches transformed
+  # points, so no cache: a shifted span would put old points on the wrong scale. Needs
+  # apexcharts-card 2.5 (hass in EVAL:, min/max as functions, legend_value: raw).
   - type: custom:apexcharts-card
+    # classic: apexcharts-card 3 defaults to its modern layout, which fades the modulation area out (#271)
+    layout: classic
     graph_span: 48h
     update_interval: 5min
+    cache: false
     header:
       show: true
       title: ⟦Temperaturen 48 h⟧
@@ -1060,12 +1083,18 @@ sections:
       tooltip:
         x:
           format: dd.MM. HH:mm
+        y:
+          formatter: "EVAL:(u, o) => { if (u == null) return ''; const y = o.w.config.yaxis[o.w.globals.seriesYAxisReverseMap[o.seriesIndex]]; if (!y || y.id !== 't') return '<strong>' + Math.round(u) + ' %</strong>'; const h = [hass, (document.querySelector('home-assistant') || {}).hass].find((x) => x && x.states); const r = h && h.states['sensor.pellematic_system_outside_range_48h']; const F = (((h && h.config) || {}).unit_system || {}).temperature === '°F'; const f = (c) => F ? c * 9 / 5 + 32 : c; const lo = f(parseFloat(r && r.attributes.lowest)), hi = f(parseFloat(r && r.attributes.highest)); const top = Math.ceil((hi + 2) / 10) * 10, step = Math.max(1, Math.ceil((top - lo + 2) / 3)); const split = isFinite(lo) && isFinite(hi) && step < 10; const real = (u) => split ? (u <= 3 ? top - (3 - u) * step : top + (u - 3) * 10) : u * 10; return '<strong>' + real(u).toFixed(1) + (F ? ' °F' : ' °C') + '</strong>'; }"
     yaxis:
     - id: t
-      decimals: 0
+      min: "EVAL:(m) => Math.floor(m)"
+      max: "EVAL:(m) => Math.ceil(m)"
       apex_config:
         title:
-          text: °C
+          text: "EVAL:(() => { const h = [hass, (document.querySelector('home-assistant') || {}).hass].find((x) => x && x.config); return (((h && h.config) || {}).unit_system || {}).temperature === '°F' ? '°F' : '°C'; })()"
+        stepSize: 1
+        labels:
+          formatter: "EVAL:(u) => { const h = [hass, (document.querySelector('home-assistant') || {}).hass].find((x) => x && x.states); const r = h && h.states['sensor.pellematic_system_outside_range_48h']; const F = (((h && h.config) || {}).unit_system || {}).temperature === '°F'; const f = (c) => F ? c * 9 / 5 + 32 : c; const lo = f(parseFloat(r && r.attributes.lowest)), hi = f(parseFloat(r && r.attributes.highest)); const top = Math.ceil((hi + 2) / 10) * 10, step = Math.max(1, Math.ceil((top - lo + 2) / 3)); const split = isFinite(lo) && isFinite(hi) && step < 10; const real = (u) => split ? (u <= 3 ? top - (3 - u) * step : top + (u - 3) * 10) : u * 10; return Math.round(real(u)); }"
     - id: m
       x_if: sensor.pellematic_pe1_l_modulation
       opposite: true
@@ -1087,6 +1116,8 @@ sections:
         legend_value: true
       type: area
       opacity: 0.15
+      # the modulation jumps in steps; smoothing would draw waves below 0 % (#273)
+      curve: stepline
       yaxis_id: m
     - entity: sensor.pellematic_pe1_l_temp_act
       x_each: pe
@@ -1097,8 +1128,17 @@ sections:
         func: avg
         duration: 15min
       show:
-        legend_value: true
+        legend_value: raw
       yaxis_id: t
+      transform: &split |-
+        const r = hass.states['sensor.pellematic_system_outside_range_48h'];
+        // the range sensor keeps °C in its attributes; the temperatures come in the unit of Home Assistant
+        const f = (((hass.config || {}).unit_system || {}).temperature === '°F') ? (c) => c * 9 / 5 + 32 : (c) => c;
+        const v = parseFloat(x), lo = f(parseFloat(r && r.attributes.lowest)), hi = f(parseFloat(r && r.attributes.highest));
+        const top = Math.ceil((hi + 2) / 10) * 10, step = Math.max(1, Math.ceil((top - lo + 2) / 3));
+        if (!isFinite(v)) return x;
+        if (!isFinite(lo) || !isFinite(hi) || step >= 10) return v / 10;
+        return v <= top ? 3 - (top - v) / step : 3 + (v - top) / 10;
     - entity: sensor.pellematic_pu1_l_tpo_act
       x_each: pu
       name: ⟦Puffer oben⟧⟪pu⟫
@@ -1108,8 +1148,9 @@ sections:
         func: avg
         duration: 15min
       show:
-        legend_value: true
+        legend_value: raw
       yaxis_id: t
+      transform: *split
     - entity: sensor.pellematic_pu1_l_tpm_act
       x_each: pu
       name: ⟦Puffer mitte⟧⟪pu⟫
@@ -1119,8 +1160,9 @@ sections:
         func: avg
         duration: 15min
       show:
-        legend_value: true
+        legend_value: raw
       yaxis_id: t
+      transform: *split
     - entity: sensor.pellematic_hk1_l_flowtemp_act
       x_each: hk
       name: ⟦Vorlauf⟧⟪hk⟫
@@ -1130,8 +1172,9 @@ sections:
         func: avg
         duration: 15min
       show:
-        legend_value: true
+        legend_value: raw
       yaxis_id: t
+      transform: *split
     - entity: sensor.pellematic_ww1_l_ontemp_act
       x_each: ww
       name: ⟦Warmwasser⟧⟪ww⟫
@@ -1141,8 +1184,9 @@ sections:
         func: avg
         duration: 15min
       show:
-        legend_value: true
+        legend_value: raw
       yaxis_id: t
+      transform: *split
     - entity: sensor.pellematic_wp1_l_temp_flow_is
       x_each: wp
       name: ⟦Wärmepumpe⟧⟪wp⟫
@@ -1152,8 +1196,9 @@ sections:
         func: avg
         duration: 15min
       show:
-        legend_value: true
+        legend_value: raw
       yaxis_id: t
+      transform: *split
     - entity: sensor.pellematic_sk1_l_koll_temp
       x_each: sk
       name: ⟦Kollektor⟧⟪sk⟫
@@ -1163,8 +1208,9 @@ sections:
         func: avg
         duration: 15min
       show:
-        legend_value: true
+        legend_value: raw
       yaxis_id: t
+      transform: *split
     - entity: sensor.pellematic_system_l_ambient
       name: ⟦Außen⟧
       color: '#90A4AE'
@@ -1173,11 +1219,14 @@ sections:
         func: avg
         duration: 15min
       show:
-        legend_value: true
+        legend_value: raw
       yaxis_id: t
+      transform: *split
     grid_options:
       columns: full
   - type: custom:apexcharts-card
+    # classic: apexcharts-card 3 defaults to its modern layout, which fades the modulation area out (#271)
+    layout: classic
     x_if: sensor.pellematic_pe1_storage_fill_today
     graph_span: 21d
     span:
