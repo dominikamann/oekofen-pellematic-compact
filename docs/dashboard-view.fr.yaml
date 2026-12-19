@@ -320,7 +320,7 @@ sections:
         const ww = n('sensor.pellematic_ww1_l_ontemp_act'), wo = n('sensor.pellematic_ww1_l_offtemp_act');
         const pump = on('binary_sensor.pellematic_ww1_l_pump');
         return `<div style="text-align:left">${head('mdi:shower-head', 'ECS', tcol(ww), !S('binary_sensor.pellematic_ww1_l_pump') ? '' : pump ? badge('Pompe', '#42A5F5', true) : badge('Pompe arrêtée', '#9E9E9E'))}
-          ${big(ww, isNaN(wo) ? 'Sonde en marche' : 'Sonde en marche · Sonde arrêtée ' + fmt(wo) + ' °C')}
+          ${big(ww, isNaN(wo) ? 'Sonde de démarrage' : 'Sonde de démarrage · Sonde d’arrêt ' + fmt(wo) + ' °C')}
           ${row('Consigne / min', fmt(n('number.pellematic_ww1_temp_max_set'),0) + ' / ' + fmt(n('number.pellematic_ww1_temp_min_set'),0) + ' °C')}
           ${row('État', stext('sensor.pellematic_ww1_l_statetext'))}
         </div>`;
@@ -399,7 +399,7 @@ sections:
           info = `Pente <b>${fmt(slope,1)}</b> · Niveau <b>${fmt(off,0)} K</b> · ${fmt(a.flow_at_0,0)}° à 0° · ${fmt(a.flow_at_minus_10,0)}° à −10°`;
         }
         // Learning shows its progress; undeterminable (learning done, but the set points fit no one curve) says why.
-        const why = {bent: 'coudée', scatter: 'dispersée', flat: 'suit peu la météo', room_influence: 'Influence T° ambiante indiscernable', min_flow: 'surtout avec une T° de départ minimum'};
+        const why = {bent: 'non linéaire', scatter: 'dispersée', flat: 'suit peu la météo', room_influence: 'Influence T° ambiante indiscernable', min_flow: 'surtout avec une T° de départ minimum'};
         const reasons = (Array.isArray(a.undeterminable_reasons) ? a.undeterminable_reasons : []).map((r) => why[r] || r).join(' · ');
         const undet = a.status === 'undeterminable';
         const bcol = undet ? '#FFA726' : '#42A5F5';
