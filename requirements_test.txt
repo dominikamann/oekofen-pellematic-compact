@@ -1,2 +1,4 @@
 # Test dependencies (pulls in a matching Home Assistant)
 pytest-homeassistant-custom-component==0.13.375
+# habluetooth 10 dropped util.recover_adapter, which the plugin's bluetooth fixture patches
+habluetooth<10
