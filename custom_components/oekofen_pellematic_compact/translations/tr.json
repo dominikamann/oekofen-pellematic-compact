@@ -1,0 +1,197 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Ökofen ısıtma sisteminize bağlanın",
+        "description": "JSON API URL'sini girin (ör. {example_url}). Sistem yapılandırmanızı otomatik olarak keşfedecektir.\n\n{charset_warning}",
+        "data": {
+          "host": "JSON API URL'si (parola dahil)",
+          "name": "Entegrasyon adı",
+          "scan_interval": "Yoklama aralığı (saniye)",
+          "charset": "Karakter kümesi (iso-8859-1 veya utf-8)",
+          "old_firmware": "Eski aygıt yazılımı modu (v3.10 civarı)"
+        },
+        "data_description": {
+          "host": "Isıtıcının dokunmatik ekranında: Genel ayarlar → Ağ ayarları bölümünden JSON arayüzünü etkinleştirin ve gösterilen, /all ile biten URL'yi girin.",
+          "name": "Cihazın Home Assistant'taki adı. Varlık kimlikleri bununla başlar; bu yüzden pellematic gibi kısa bir ad en iyisidir.",
+          "scan_interval": "Isıtıcıdan saniye cinsinden ne sıklıkta veri isteneceği. 30 iyi bir değerdir; ısıtıcı en sık 2,5 saniyede bir yanıt verir.",
+          "charset": "Otomatik algılanır. Yalnızca özel karakterler bozuk görünüyorsa (ü yerine Ã¼ gibi) değiştirin.",
+          "old_firmware": "Otomatik algılanır. Yalnızca genişletilmiş veri olmayan aygıt yazılımlarında (v3.10 civarı) kurulum başarısız oluyor veya değerler eksik kalıyorsa açın: bu durumda ısıtıcıya ? yerine ?? ile sorulur. Sonrasında bağlantı başarısız olursa tekrar kapatın."
+        }
+      },
+      "reconfigure": {
+        "title": "Ökofen ısıtmayı yeniden yapılandır",
+        "description": "Entegrasyon ayarlarınızı güncelleyin. Bileşen sayıları otomatik algılanır; yalnızca bağlantı ayarlarını yapılandırmanız gerekir.\n\nVarlık adlarında bozuk karakterler (ü→Ã¼, ö→Ã¶) görüyorsanız karakter kümesi ayarını değiştirmeyi deneyin.\n\n⚠️ Kaydettikten sonra entegrasyon yeniden yüklenecek ve API'ye yeniden bağlanırken tüm varlıklar 1-2 dakika boyunca kullanılamaz olacaktır.\n\n{charset_warning}",
+        "data": {
+          "host": "JSON API URL'si (parola dahil)",
+          "scan_interval": "Yoklama aralığı (saniye)",
+          "charset": "Karakter kümesi (iso-8859-1 veya utf-8)",
+          "old_firmware": "Eski aygıt yazılımı modu (v3.10 civarı)",
+          "notifications": "Tanılama bulgularını Home Assistant bildirimi olarak göster"
+        },
+        "data_description": {
+          "host": "Isıtıcının dokunmatik ekranında: Genel ayarlar → Ağ ayarları bölümünden JSON arayüzünü etkinleştirin ve gösterilen, /all ile biten URL'yi girin.",
+          "scan_interval": "Isıtıcıdan saniye cinsinden ne sıklıkta veri isteneceği. 30 iyi bir değerdir; ısıtıcı en sık 2,5 saniyede bir yanıt verir.",
+          "charset": "Otomatik algılanır. Yalnızca özel karakterler bozuk görünüyorsa (ü yerine Ã¼ gibi) değiştirin.",
+          "old_firmware": "Otomatik algılanır. Yalnızca genişletilmiş veri olmayan aygıt yazılımlarında (v3.10 civarı) kurulum başarısız oluyor veya değerler eksik kalıyorsa açın: bu durumda ısıtıcıya ? yerine ?? ile sorulur. Sonrasında bağlantı başarısız olursa tekrar kapatın.",
+          "notifications": "Her yeni tanılama bulgusu Home Assistant'ta bildirim olarak da görünür."
+        }
+      }
+    },
+    "error": {
+      "already_configured": "Cihaz zaten yapılandırılmış",
+      "cannot_connect": "API'ye bağlanılamadı. URL'yi ve parolayı kontrol edin. URL doğruysa Ökofen API istek hızını sınırlandırıyor olabilir - lütfen bir an bekleyip tekrar deneyin.",
+      "usage_page": "Isıtıcı veri yerine JSON arayüzünün yardım sayfasını döndürdü. Bu neredeyse her zaman URL'nin veya JSON parolasının yanlış olduğu anlamına gelir. URL http://IP:PORT/PASSWORD/all biçiminde, sonunda /all olacak şekilde ve JSON arayüzünü etkinleştirdiğiniz ekranda gösterilen JSON parolasıyla olmalıdır.",
+      "invalid_charset": "Geçersiz karakter kodlaması. Geçerli bir Python kodeği kullanın (ör. iso-8859-1, utf-8, windows-1252)",
+      "invalid_host_ip": "Bu, ısıtıcının JSON URL'si değil. JSON arayüzünü etkinleştirdiğiniz ekranda gösterilen değerlerle http://IP:PORT/PASSWORD/all biçiminde olmalıdır."
+    },
+    "abort": {
+      "already_configured": "Cihaz zaten yapılandırılmış",
+      "reconfiguration_successful": "Yapılandırma başarıyla güncellendi. Entegrasyon yeniden yükleniyor - varlıklar 1-2 dakika içinde kullanılabilir olacaktır.",
+      "missing_entry_id": "Yeniden yapılandırılacak entegrasyon belirtilmedi.",
+      "entry_not_found": "Yeniden yapılandırılacak entegrasyon artık mevcut değil."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "diagnosis": {
+        "name": "Tanılama",
+        "state": {
+          "ok": "Tamam",
+          "learning": "Öğreniyor",
+          "notice": "Bildirim",
+          "inefficient": "Verimsiz",
+          "cleaning_soon": "Yakında temizlik gerekli",
+          "maintenance_due": "Bakım zamanı geldi",
+          "cleaning_due": "Temizlik zamanı geldi",
+          "warning": "Uyarı",
+          "fault": "Arıza"
+        }
+      },
+      "last_message": {
+        "name": "Son mesaj"
+      },
+      "message_count": {
+        "name": "Toplam mesaj"
+      },
+      "outside_range_48h": {
+        "name": "48 saatlik dış sıcaklık aralığı"
+      },
+      "flue_gas_index": {
+        "name": "Pellematic {number} baca gazı fan endeksi"
+      },
+      "ignition_time": {
+        "name": "Pellematic {number} ateşleme süresi"
+      },
+      "burner_starts_per_day": {
+        "name": "Pellematic {number} günlük brülör başlangıcı"
+      },
+      "burner_runtime_per_start": {
+        "name": "Pellematic {number} başlangıç başına brülör çalışma süresi"
+      },
+      "full_load_hours_since_maintenance": {
+        "name": "Pellematic {number} bakımdan beri tam yük saati"
+      },
+      "suctions_yesterday": {
+        "name": "Pellematic {number} dünkü pelet emişleri"
+      },
+      "igniter_minutes_yesterday": {
+        "name": "Pellematic {number} dünkü ateşleyici dakikaları"
+      },
+      "ash_fill": {
+        "name": "Pellematic {number} kül kutusu doluluğu"
+      },
+      "compressor_starts_per_day": {
+        "name": "Isı pompası {number} günlük kompresör başlangıcı"
+      },
+      "compressor_runtime_per_cycle": {
+        "name": "Isı pompası {number} döngü başına kompresör çalışma süresi"
+      },
+      "heating_curve_slope": {
+        "name": "Isıtma devresi {number} ısıtma eğrisi eğimi (tahmini)"
+      },
+      "circuit_type": {
+        "name": "Isıtma devresi {number} devre türü",
+        "state": {
+          "mixed": "Karışımlı",
+          "unmixed": "Karışımsız"
+        }
+      },
+      "flow_surplus": {
+        "name": "Isıtma devresi {number} akış fazlası"
+      }
+    },
+    "binary_sensor": {
+      "diagnosis_problem": {
+        "name": "Tanılama sorunu"
+      }
+    },
+    "button": {
+      "maintenance_done": {
+        "name": "Pellematic {number} bakım tamamlandı"
+      }
+    },
+    "select": {
+      "heater": {
+        "state": {
+          "0_off": "0 - Durdur",
+          "1_auto": "1 - Otomatik",
+          "2_comfort": "2 - Konfor",
+          "3_slow": "3 - Azaltılmış"
+        }
+      },
+      "mode": {
+        "state": {
+          "0_off": "0 - Durdur",
+          "1_auto": "1 - Otomatik",
+          "2_force": "2 - Zorunlu",
+          "2_hotwater": "2 - Sıcak su"
+        }
+      },
+      "heat_once": {
+        "state": {
+          "0_off": "0 - Kapalı",
+          "1_on": "1 - Açık"
+        }
+      }
+    },
+    "switch": {
+      "onoff": {
+        "state": {
+          "0_off": "0 - Kapalı",
+          "1_on": "1 - Açık"
+        }
+      },
+      "prog": {
+        "state": {
+          "0_prog1": "0 - Program 1",
+          "1_prog2": "1 - Program 2"
+        }
+      },
+      "dashboard_controls": {
+        "name": "Pano: kontrolleri göster"
+      }
+    },
+    "lock": {
+      "dashboard_controls": {
+        "name": "Pano: kontroller"
+      }
+    }
+  },
+  "issues": {
+    "legacy_binary_sensors_under_sensor_domain": {
+      "title": "İkili sensörler hâlâ sensor.* alanı altında",
+      "fix_flow": {
+        "abort": {
+          "missing_data": "Bağlam kaybolduğu için bu onarım çalıştırılamadı (yeniden başlatmanın hemen ardından Düzelt'e tıklandığında olabilir). Lütfen sayfayı yenileyip tekrar deneyin."
+        },
+        "step": {
+          "confirm": {
+            "title": "İkili sensörleri binary_sensor.* altına taşı",
+            "description": "Eski sürümlerden kalan bazı varlıklar ikili sensör gibidir (pompa açık/kapalı, arıza kontakları vb.) ancak hâlâ `sensor.*` alanı altında kayıtlıdır. Taşınana kadar düzgün ikili sensör geçmişine sahip olmazlar.\n\n**Gönder'e tıklamak {count} varlık kaydını silecek** ve bir sonraki yeniden yüklemede bunları `binary_sensor.*` altında yeniden oluşturacaktır.\n\nİlk 20 tanesi aşağıda listelenmiştir:\n\n{entity_list}\n\n**Önemli:** bu varlıkların geçmiş recorder verileri kaybolacaktır (HA geçmişi entity_id başına saklar). Eski `sensor.*` kimliklerine başvuran otomasyonlar ve panolar yeni `binary_sensor.*` kimlikleriyle güncellenmelidir."
+          }
+        }
+      }
+    }
+  }
+}
