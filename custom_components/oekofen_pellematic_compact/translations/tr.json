@@ -84,10 +84,10 @@
         "name": "Pellematic {number} ateşleme süresi"
       },
       "burner_starts_per_day": {
-        "name": "Pellematic {number} günlük brülör başlangıcı"
+        "name": "Pellematic {number} günlük brülör çalıştırma sayısı"
       },
       "burner_runtime_per_start": {
-        "name": "Pellematic {number} başlangıç başına brülör çalışma süresi"
+        "name": "Pellematic {number} çalıştırma başına brülör çalışma süresi"
       },
       "full_load_hours_since_maintenance": {
         "name": "Pellematic {number} bakımdan beri tam yük saati"
@@ -102,7 +102,7 @@
         "name": "Pellematic {number} kül kutusu doluluğu"
       },
       "compressor_starts_per_day": {
-        "name": "Isı pompası {number} günlük kompresör başlangıcı"
+        "name": "Isı pompası {number} günlük kompresör çalıştırma sayısı"
       },
       "compressor_runtime_per_cycle": {
         "name": "Isı pompası {number} döngü başına kompresör çalışma süresi"
@@ -113,8 +113,8 @@
       "circuit_type": {
         "name": "Isıtma devresi {number} devre türü",
         "state": {
-          "mixed": "Karışımlı",
-          "unmixed": "Karışımsız"
+          "mixed": "Karışım vanalı",
+          "unmixed": "Karışım vanasız"
         }
       },
       "flow_surplus": {
@@ -134,7 +134,7 @@
     "select": {
       "heater": {
         "state": {
-          "0_off": "0 - Durdur",
+          "0_off": "0 - Kapalı",
           "1_auto": "1 - Otomatik",
           "2_comfort": "2 - Konfor",
           "3_slow": "3 - Azaltılmış"
@@ -142,9 +142,9 @@
       },
       "mode": {
         "state": {
-          "0_off": "0 - Durdur",
+          "0_off": "0 - Kapalı",
           "1_auto": "1 - Otomatik",
-          "2_force": "2 - Zorunlu",
+          "2_force": "2 - Zorlamalı",
           "2_hotwater": "2 - Sıcak su"
         }
       },
@@ -169,12 +169,12 @@
         }
       },
       "dashboard_controls": {
-        "name": "Pano: kontrolleri göster"
+        "name": "Gösterge paneli: kontrolleri göster"
       }
     },
     "lock": {
       "dashboard_controls": {
-        "name": "Pano: kontroller"
+        "name": "Gösterge paneli: kontroller"
       }
     }
   },
