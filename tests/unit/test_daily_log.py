@@ -983,5 +983,56 @@ def test_every_log_entity_has_a_name_in_every_language():
     base = Path(__file__).parent.parent.parent / "custom_components" / "oekofen_pellematic_compact"
     for file in ("strings.json", "translations/en.json", "translations/de.json", "translations/fr.json"):
         names = json.loads((base / file).read_text(encoding="utf-8"))["entity"]["sensor"]
-        for key in ("suctions_yesterday", "igniter_minutes_yesterday", "ash_fill"):
+        for key in ("suctions_yesterday", "igniter_minutes_yesterday", "ash_fill", "suction_counter_yesterday"):
             assert "{number}" in names[key]["name"], (file, key)
+
+
+@pytest.mark.parametrize(
+    ("fixture", "counter", "reset_to", "auger"),
+    [
+        ("log_yesterday_2026_12_05.csv", 239, 300, 250),
+        ("log_compact_v402b_2026_12_09.csv", 152, 170, 152),
+        ("log_pellematic32_v404b_2026_12_12.csv", 217, 250, 583),
+        ("log_touch_v300b_2026_12_08.csv", 144, 180, 164),
+        ("log_touch_v310d_2026_12_10.csv", 100, 175, 101),
+        ("log_touch_v404b_fr_2026_12_09.csv", 487, 499, 163),
+        ("log_hybrid_greenfox_v505_2026_12_12.csv", 386, None, 0),
+    ],
+)
+def test_the_suction_counter_counts_auger_minutes(fixture, counter, reset_to, auger):
+    """Discussion #194: `Saug-Int` goes down by one in every minute the stoker auger runs.
+
+    A suction sets it back to the interval of the Touch (the minute logged can be
+    one below it). The hybrid's boiler did not burn that day: no auger minute, no reset.
+    """
+    text = (Path(__file__).parent.parent / "fixtures" / fixture).read_bytes().decode("iso-8859-1")
+    columns, rows = parse(text)
+    summary = summarize(columns, rows, "pe1")
+    assert summary["suction_counter"] == counter and isinstance(summary["suction_counter"], int)
+    assert summary["suction_counter_reset_to"] == reset_to
+    assert summary["auger_minutes"] == auger
+
+
+def test_without_the_counter_column_there_is_no_counter():
+    summary = summarize(*parse(_log([99, 99, 4, 4])), "pe1")
+    assert summary["suction_counter"] is None and summary["suction_counter_reset_to"] is None
+    assert summary["auger_minutes"] is None
+
+
+def test_the_suction_counter_entity():
+    text = (Path(__file__).parent.parent / "fixtures" / "log_touch_v404b_fr_2026_12_09.csv").read_bytes()
+    diagnosis = Diagnosis({}, "en")
+    assert diagnosis.add_daily_log(text.decode("iso-8859-1"))
+    diagnosis.update({}, 0.0, "2026-12-10T08:00:00+01:00")
+    entity = _entities(diagnosis)["sensor.pellematic_pe1_suction_counter_yesterday"]
+    assert entity.native_value == 487
+    attributes = entity.extra_state_attributes
+    assert attributes["reset_to"] == 499 and attributes["auger_minutes"] == 163
+    assert attributes["date"] == "2026-12-09"
+
+
+def test_no_counter_entity_without_the_column():
+    diagnosis = Diagnosis({}, "en")
+    assert diagnosis.add_daily_log(_log([99] * FULL_DAY_MINUTES))
+    diagnosis.update({}, 0.0, "2026-12-06T08:00:00+01:00")
+    assert "sensor.pellematic_pe1_suction_counter_yesterday" not in _entities(diagnosis)

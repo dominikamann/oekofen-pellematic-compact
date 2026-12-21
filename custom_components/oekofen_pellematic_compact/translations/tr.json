@@ -101,6 +101,9 @@
       "ash_fill": {
         "name": "Pellematic {number} kül kutusu doluluğu"
       },
+      "suction_counter_yesterday": {
+        "name": "Pellematic {number} dünkü emiş sayacı"
+      },
       "compressor_starts_per_day": {
         "name": "Isı pompası {number} günlük kompresör çalıştırma sayısı"
       },

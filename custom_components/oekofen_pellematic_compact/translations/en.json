@@ -101,6 +101,9 @@
       "ash_fill": {
         "name": "Pellematic {number} ash in the ash box"
       },
+      "suction_counter_yesterday": {
+        "name": "Pellematic {number} suction counter yesterday"
+      },
       "compressor_starts_per_day": {
         "name": "Heat pump {number} compressor starts per day"
       },

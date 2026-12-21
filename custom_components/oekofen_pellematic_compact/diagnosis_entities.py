@@ -230,6 +230,18 @@ def _daily_log_sensors(args: tuple, name: str) -> list:
         ),
     ]
     latest = log(args[3].diagnosis).latest or {}
+    if latest.get("suction_counter") is not None:
+        entities.append(DiagnosisValueSensor(
+            *args, name, "suction_counter_yesterday",
+            value=lambda d: day(d).get("suction_counter"),
+            attributes=lambda d: {
+                "date": day(d).get("date"),
+                "reset_to": day(d).get("suction_counter_reset_to"),
+                "auger_minutes": day(d).get("auger_minutes"),
+                "experimental": True,
+            },
+            icon="mdi:counter",
+        ))
     if latest.get("ash_kg") is not None:
         entities.append(DiagnosisValueSensor(
             *args, name, "ash_fill",

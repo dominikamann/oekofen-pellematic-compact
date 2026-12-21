@@ -10,7 +10,8 @@ a day this module works out what a 30 second poll can only estimate:
 * every ignition with its length and whether it led to a fire,
 * every suction run with its time of day and length,
 * the minutes the igniter was on,
-* the calculated ash in the ash box.
+* the calculated ash in the ash box,
+* the suction counter (`Saug-Int`) and the minutes the stoker auger ran.
 
 Older firmware (Touch V3.00b) answers `log_yesterday` with its help page but
 serves the same file from its web server (`fetch_log_file` in `__init__.py`).
@@ -281,6 +282,18 @@ def summarize(columns: list[str], rows: list[list[str]], boiler: str) -> Optiona
 
     cleaning = column("motor rm")
     summary["cleanings"] = len(_runs([bool(value) for value in cleaning])) if cleaning is not None else None
+
+    # The suction counter (`Saug-Int`) goes down by one in every minute the stoker
+    # auger runs, so it counts pellets burned, not time; a suction sets it back to
+    # the interval set on the Touch (discussion #194).
+    counter = [
+        int(value) if value == int(value) else value for value in (column("saug-int") or []) if value is not None
+    ]
+    summary["suction_counter"] = counter[-1] if counter else None
+    resets = [after for before, after in zip(counter, counter[1:]) if after > before]
+    summary["suction_counter_reset_to"] = resets[-1] if resets else None
+    auger = column("motor es")
+    summary["auger_minutes"] = sum(1 for value in auger if value) if auger is not None else None
 
     for key, name in (("ash_kg", "ashfill"), ("hopper_kg", "fuellstand zwb")):
         values = [value for value in (column(name) or []) if value is not None]

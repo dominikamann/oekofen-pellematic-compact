@@ -101,6 +101,9 @@
       "ash_fill": {
         "name": "Pellematic {number} cendres dans le cendrier"
       },
+      "suction_counter_yesterday": {
+        "name": "Pellematic {number} compteur d'aspiration hier"
+      },
       "compressor_starts_per_day": {
         "name": "Pompe à chaleur {number} démarrages compresseur par jour"
       },

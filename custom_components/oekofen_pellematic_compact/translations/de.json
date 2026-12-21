@@ -101,6 +101,9 @@
       "ash_fill": {
         "name": "Pellematic {number} Asche in der Aschebox"
       },
+      "suction_counter_yesterday": {
+        "name": "Pellematic {number} Saugintervall-Zähler gestern"
+      },
       "compressor_starts_per_day": {
         "name": "Wärmepumpe {number} Verdichterstarts pro Tag"
       },
