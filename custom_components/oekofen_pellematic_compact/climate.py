@@ -45,6 +45,14 @@ SUPPORT_FLAGS = (
 # Vacation/Away mode is controlled separately via L_state, not oekomode
 SUPPORT_PRESET = [PRESET_NONE, PRESET_COMFORT, PRESET_HOME, PRESET_ECO]
 
+# mode_auto of a heating circuit: 0 off, 1 auto, 2 heat, 3 setback. Home
+# Assistant has no setback mode; setback heats to the setback temperature, so
+# it shows as heat and the attribute `mode` tells it apart (#275).
+MODE_OFF, MODE_AUTO, MODE_HEAT, MODE_SETBACK = 0, 1, 2, 3
+MODE_NAMES = {MODE_OFF: "off", MODE_AUTO: "auto", MODE_HEAT: "heat", MODE_SETBACK: "setback"}
+HVAC_MODES = {MODE_OFF: HVACMode.OFF, MODE_AUTO: HVACMode.AUTO, MODE_HEAT: HVACMode.HEAT, MODE_SETBACK: HVACMode.HEAT}
+WRITTEN_MODES = {HVACMode.OFF: MODE_OFF, HVACMode.AUTO: MODE_AUTO, HVACMode.HEAT: MODE_HEAT}
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -140,6 +148,7 @@ class PellematicClimate(ClimateEntity):
         self._attr_preset_modes = SUPPORT_PRESET
         self._attr_supported_features = SUPPORT_FLAGS
         self._attr_hvac_mode = HVACMode.AUTO
+        self._mode_auto = None
         self._attr_hvac_modes = [HVACMode.HEAT, HVACMode.OFF, HVACMode.AUTO]
         self._attr_target_temperature_step = PRECISION_HALVES
                 
@@ -204,14 +213,9 @@ class PellematicClimate(ClimateEntity):
             try:
                 # Convert to int, handling both numeric and string values
                 mode_auto_val = int(get_api_value(data["mode_auto"], 1))
-                if mode_auto_val == 2:
-                    self._attr_hvac_mode = HVACMode.HEAT
-                elif mode_auto_val == 3:
-                    self._attr_hvac_mode = HVACMode.OFF
-                elif mode_auto_val == 1:
-                    self._attr_hvac_mode = HVACMode.AUTO
-                elif mode_auto_val == 0:
-                    self._attr_hvac_mode = HVACMode.OFF
+                if mode_auto_val in HVAC_MODES:
+                    self._mode_auto = mode_auto_val
+                    self._attr_hvac_mode = HVAC_MODES[mode_auto_val]
             except (ValueError, TypeError):
                 _LOGGER.warning("Invalid mode_auto value: %s", data["mode_auto"])
         
@@ -237,6 +241,13 @@ class PellematicClimate(ClimateEntity):
 
     async def async_added_to_hass(self):
         self._hub.async_add_pellematic_sensor(self._api_data_updated)
+        # The data fetched during setup is already there: show it now, not
+        # only after the next poll (#275).
+        self._update_state()
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"mode": MODE_NAMES.get(self._mode_auto)}
 
     async def async_will_remove_from_hass(self) -> None:
         self._hub.async_remove_pellematic_sensor(self._api_data_updated)
@@ -319,7 +330,7 @@ class PellematicClimate(ClimateEntity):
                     self._prefix, self._attr_hvac_mode, temperature)
         
         try:
-            if self._attr_hvac_mode == HVACMode.OFF:
+            if self._mode_auto == MODE_SETBACK:
                 temperature_int = int(round(temperature * 10))
                 self._attr_target_temperature_slow = temperature
                 _LOGGER.info("Sending setback temperature for %s: %s", self._prefix, temperature_int)
@@ -329,7 +340,7 @@ class PellematicClimate(ClimateEntity):
                     self._prefix,
                     "temp_setback"
                 )
-            elif self._attr_hvac_mode in [HVACMode.HEAT, HVACMode.AUTO]:
+            else:
                 # The device's effective target is:
                 #   L_roomtemp_set = temp_heat + L_comfort + remote_override
                 #
@@ -397,35 +408,21 @@ class PellematicClimate(ClimateEntity):
             raise
 
     async def async_set_hvac_mode(self, hvac_mode):
-        self._attr_hvac_mode = hvac_mode
-        
-        _LOGGER.info("Setting HVAC mode for %s to %s", self._prefix, hvac_mode)
-        
+        if hvac_mode not in WRITTEN_MODES:
+            _LOGGER.error("Unsupported HVAC mode %s for %s", hvac_mode, self._prefix)
+            return
+        mode = WRITTEN_MODES[hvac_mode]
+        _LOGGER.info("Setting HVAC mode for %s to %s (mode_auto %s)", self._prefix, hvac_mode, mode)
+
         try:
-            if hvac_mode == HVACMode.OFF:
-                _LOGGER.info("Sending OFF mode (3) for %s", self._prefix)
-                await self.hass.async_add_executor_job(
-                    self._hub.send_pellematic_data,
-                    3,
-                    self._prefix,
-                    "mode_auto"
-                )
-            elif hvac_mode == HVACMode.HEAT:
-                _LOGGER.info("Sending HEAT mode (2) for %s", self._prefix)
-                await self.hass.async_add_executor_job(
-                    self._hub.send_pellematic_data,
-                    2, 
-                    self._prefix,
-                    "mode_auto"
-                )
-            elif hvac_mode == HVACMode.AUTO:
-                _LOGGER.info("Sending AUTO mode (1) for %s", self._prefix)
-                await self.hass.async_add_executor_job(
-                    self._hub.send_pellematic_data,
-                    1,   
-                    self._prefix,
-                    "mode_auto"
-                )
+            await self.hass.async_add_executor_job(
+                self._hub.send_pellematic_data,
+                mode,
+                self._prefix,
+                "mode_auto"
+            )
+            self._mode_auto = mode
+            self._attr_hvac_mode = hvac_mode
             _LOGGER.info("HVAC mode set successfully")
             self.async_write_ha_state()
         except Exception as err:
